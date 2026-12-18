@@ -49,6 +49,9 @@ import com.yatha.moneytracker.domain.model.ExpenseCategory
 import com.yatha.moneytracker.domain.money.MoneyFormatter
 import com.yatha.moneytracker.domain.time.CalendarDate
 import com.yatha.moneytracker.domain.time.CalendarDateFormatter
+import com.yatha.moneytracker.ui.analytics.MonthlySpendingSection
+import com.yatha.moneytracker.ui.analytics.SpendingAnalyticsUiState
+import com.yatha.moneytracker.ui.analytics.SpendingAnalyticsViewModel
 import com.yatha.moneytracker.ui.theme.MoneyTrackerTheme
 import kotlinx.coroutines.launch
 
@@ -77,22 +80,31 @@ object ExpenseScreenTags {
 }
 
 /**
- * Connects [ExpenseViewModel] to the UI. Shows the edit screen while an expense is being
- * edited and the main screen otherwise, plus the delete confirmation when one is pending.
+ * Connects expense management and monthly analytics to the UI. Shows the edit screen while an
+ * expense is being edited and the main screen otherwise, plus the delete confirmation when one
+ * is pending.
  */
 @Composable
-fun ExpenseRoute(viewModel: ExpenseViewModel, modifier: Modifier = Modifier) {
+fun ExpenseRoute(
+    viewModel: ExpenseViewModel,
+    modifier: Modifier = Modifier,
+    analyticsViewModel: SpendingAnalyticsViewModel? = null,
+) {
     val form by viewModel.formState.collectAsStateWithLifecycle()
     val list by viewModel.listState.collectAsStateWithLifecycle()
     val editing by viewModel.editState.collectAsStateWithLifecycle()
     val pendingDelete by viewModel.deleteState.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
     val today by viewModel.today.collectAsStateWithLifecycle()
+    val analytics = analyticsViewModel?.uiState?.collectAsStateWithLifecycle()?.value
 
     // Every time the app comes back to the foreground (also when first shown), read today's date
     // again: the next morning, or after a time-zone change, the add form's default date follows
     // unless the user chose one. Nothing runs at midnight itself (D-019).
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshToday() }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.refreshToday()
+        analyticsViewModel?.refreshToday()
+    }
 
     // Hoisted here, above both screens, so that the snackbar survives switching screens and
     // the transaction list keeps its scroll position while the edit screen is open.
@@ -132,6 +144,9 @@ fun ExpenseRoute(viewModel: ExpenseViewModel, modifier: Modifier = Modifier) {
             onDatePickerOpen = viewModel::refreshToday,
             snackbarHostState = snackbarHostState,
             lazyListState = lazyListState,
+            analytics = analytics,
+            onPreviousAnalyticsMonth = { analyticsViewModel?.showPreviousMonth() },
+            onNextAnalyticsMonth = { analyticsViewModel?.showNextMonth() },
             modifier = modifier,
         )
     }
@@ -185,6 +200,9 @@ fun ExpenseScreen(
     onDatePickerOpen: () -> Unit = {},
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     lazyListState: LazyListState = rememberLazyListState(),
+    analytics: SpendingAnalyticsUiState? = null,
+    onPreviousAnalyticsMonth: () -> Unit = {},
+    onNextAnalyticsMonth: () -> Unit = {},
 ) {
     Scaffold(
         modifier = modifier,
@@ -234,6 +252,15 @@ fun ExpenseScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag(ExpenseScreenTags.SAVE),
+                    )
+                }
+            }
+            analytics?.let { state ->
+                item(key = "monthly_analytics") {
+                    MonthlySpendingSection(
+                        state = state,
+                        onPreviousMonth = onPreviousAnalyticsMonth,
+                        onNextMonth = onNextAnalyticsMonth,
                     )
                 }
             }

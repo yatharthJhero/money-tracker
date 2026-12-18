@@ -45,10 +45,11 @@ class ExpenseDaoTest {
         amountMinor: Long = 12_550L,
         epochDay: Long = JAN_2,
         timestamp: Long = epochDay * DAY_MILLIS + DAY_MILLIS / 2, // 12:00 UTC on that day
+        currencyCode: String = "INR",
     ) = ExpenseEntity(
         id = id,
         amountMinor = amountMinor,
-        currencyCode = "INR",
+        currencyCode = currencyCode,
         category = "FOOD",
         description = "Lunch",
         transactionTimestamp = timestamp,
@@ -206,6 +207,37 @@ class ExpenseDaoTest {
         val id = dao.insert(entity())
 
         assertEquals(listOf(id), firstNonEmptyEmission.await().map { it.id })
+    }
+
+    @Test
+    fun observeInDateRange_usesInclusiveStartExclusiveEnd_andFiltersCurrency() = runBlocking<Unit> {
+        dao.insert(entity(epochDay = JAN_1 - 1))
+        val start = dao.insert(entity(epochDay = JAN_1))
+        val endMinusOne = dao.insert(entity(epochDay = JAN_3))
+        dao.insert(entity(epochDay = JAN_3 + 1))
+        dao.insert(entity(epochDay = JAN_2, currencyCode = "USD"))
+
+        val rows = dao.observeInDateRange(
+            startEpochDayInclusive = JAN_1,
+            endEpochDayExclusive = JAN_3 + 1,
+            currencyCode = "INR",
+        ).first()
+
+        assertEquals(listOf(endMinusOne, start), rows.map { it.id })
+    }
+
+    @Test
+    fun observeInDateRange_reactsWhenAMatchingRowChanges() = runBlocking<Unit> {
+        val firstTwoRows = async(Dispatchers.Default) {
+            withTimeout(5_000L) {
+                dao.observeInDateRange(JAN_1, JAN_3 + 1, "INR").first { it.size == 2 }
+            }
+        }
+
+        val first = dao.insert(entity(epochDay = JAN_1))
+        val second = dao.insert(entity(epochDay = JAN_3))
+
+        assertEquals(listOf(second, first), firstTwoRows.await().map { it.id })
     }
 
     private companion object {

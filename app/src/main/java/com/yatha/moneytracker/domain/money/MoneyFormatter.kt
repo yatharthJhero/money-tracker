@@ -1,5 +1,7 @@
 package com.yatha.moneytracker.domain.money
 
+import java.math.BigInteger
+
 /**
  * Formats an amount in minor units (paise) for display, using integer arithmetic only.
  *
@@ -19,16 +21,21 @@ object MoneyFormatter {
     private const val INR = "INR"
     private const val RUPEE_SYMBOL = "₹"
 
-    fun format(amountMinor: Long, currencyCode: String): String {
-        // Split before taking absolute values so Long.MIN_VALUE cannot overflow.
-        val major = (amountMinor / 100).let { if (it < 0) -it else it }
-        val minor = (amountMinor % 100).let { if (it < 0) -it else it }
-        val sign = if (amountMinor < 0) "-" else ""
+    fun format(amountMinor: Long, currencyCode: String): String =
+        format(BigInteger.valueOf(amountMinor), currencyCode)
+
+    /** Formats an exact aggregate that may be larger than [Long.MAX_VALUE]. */
+    fun format(amountMinor: BigInteger, currencyCode: String): String {
+        val absolute = amountMinor.abs()
+        val parts = absolute.divideAndRemainder(BigInteger.valueOf(100L))
+        val major = parts[0]
+        val minor = parts[1].toInt()
+        val sign = if (amountMinor.signum() < 0) "-" else ""
 
         val isInr = currencyCode == INR
         val groupedMajor = if (isInr) groupIndian(major.toString()) else groupThousands(major.toString())
         val prefix = if (isInr) RUPEE_SYMBOL else "$currencyCode "
-        return "$sign$prefix$groupedMajor${fractionSuffix(minor)}"
+        return "$sign$prefix$groupedMajor${fractionSuffix(minor.toLong())}"
     }
 
     /**

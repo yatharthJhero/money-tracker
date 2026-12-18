@@ -7,7 +7,7 @@
 - [x] Persistence wired into the app (`ExpenseViewModel` + manual wiring in `MainActivity`)
 - [x] Add expense form (amount in INR, category, optional description, date ≤ today; validation, saving and feedback states)
 - [x] Transaction list (newest first, reactive, empty state; survives app restart)
-- [ ] Category totals
+- [x] Monthly INR spending analytics: total/count/daily average, category totals/counts/percentages, highest category, historical month navigation and reactive updates (D-020)
 - [x] Time-zone-independent transaction dates: epoch day, database version 2 with a non-destructive migration (D-015; see `TRANSACTION_DATES.md`)
 - [x] Policy for version-1 dates the migration cannot recover (D-016: UTC date, limitations documented)
 - [ ] Upgrade the regular installation (separate approval; run the read-only count in `TRANSACTION_DATES.md` §7 first)
@@ -17,7 +17,7 @@
   - [x] Refresh the default date on resume when the user has not chosen one (D-019)
   - [x] Responsive rows and accessibility: one-line amounts, long descriptions, live validation errors, radio semantics, headings, scrollable delete details and explicit touch targets
   - [x] Lint cleanup: unused template colours, redundant activity label
-  - [x] Run the complete isolated instrumented suite on API 24 and API 37
+  - [x] Run the expense-management isolated instrumented suite on API 24 and API 37
   - [ ] Complete the manual checklist on API 24 and API 37, including TalkBack and large-font landscape checks
   - [ ] Developer manual test pass (`MANUAL_TESTING.md`)
     - Partial API 24 acceptance on 2026-12-18: add/format/edit/cancel/delete/reopen persistence/rotation passed; themes, large fonts and TalkBack remain pending.
@@ -25,6 +25,7 @@
 - [x] Edit and delete an expense from the UI (edit screen with validation; delete with confirmation)
 
 ## Next — Usability and validation
+- [ ] Manually verify monthly analytics on API 24 and API 37, including empty/history months, theme switching, 200% font scale and TalkBack category announcements
 - [ ] Test with a few students and working professionals
 - [ ] Observe where people struggle
 - [ ] Improve empty states, editing and deletion

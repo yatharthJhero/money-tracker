@@ -22,6 +22,21 @@ class ExpenseRepository(private val expenseDao: ExpenseDao) {
     fun observeExpenses(): Flow<List<Expense>> =
         expenseDao.observeAll().map { entities -> entities.map { it.toDomain() } }
 
+    /**
+     * Observes one currency in `[startEpochDayInclusive, endEpochDayExclusive)`.
+     * The domain analytics layer performs exact aggregation over these rows.
+     */
+    fun observeExpensesInRange(
+        startEpochDayInclusive: Long,
+        endEpochDayExclusive: Long,
+        currencyCode: String,
+    ): Flow<List<Expense>> {
+        require(startEpochDayInclusive < endEpochDayExclusive) { "Date range must not be empty" }
+        require(currencyCode.isNotBlank()) { "currencyCode must not be blank" }
+        return expenseDao.observeInDateRange(startEpochDayInclusive, endEpochDayExclusive, currencyCode)
+            .map { entities -> entities.map { it.toDomain() } }
+    }
+
     /** Returns the expense with [id], or `null` if it does not exist. */
     suspend fun getExpense(id: Long): Expense? = expenseDao.getById(id)?.toDomain()
 

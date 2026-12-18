@@ -179,4 +179,17 @@ Turn on **Settings → Accessibility → TalkBack** (on the emulator, the volume
 - [ ] Repeat with an **edit screen** open: its date never changes.
 - [ ] Open the date picker: the latest selectable day is today in the current zone.
 - [ ] Put the time zone back to automatic afterwards.
+
+### 13. Monthly spending analytics
+- [ ] Add expenses in at least two categories this month. Confirm **Total spent**, transaction count, daily average, highest category, each category amount/count/percentage and relative bar length.
+- [ ] Edit an amount and category → the summary changes immediately. Change the expense to another month → it disappears from this month and appears in that historical month. Delete it → the summary changes immediately.
+- [ ] Use **Previous** and **Next** across December/January. Next is disabled on the current month; no future month can be opened.
+- [ ] Check a month with no expenses: it shows **No spending this month**, not stale values or an error.
+- [ ] Current-month average says **so far** and divides by elapsed calendar days. A historical month names its full day count (28/29/30/31 as applicable).
+- [ ] Add ₹100 and ₹49.50 in one month: totals and averages retain correct whole-rupee/paise formatting and Indian grouping.
+- [ ] Switch light/dark theme: every category bar and all text remain visible. Repeat at maximum font size and 320 dp/phone portrait width; month controls, metrics and every category remain reachable by scrolling.
+- [ ] With TalkBack, navigate by heading to **Monthly spending**. Previous/Next name the destination month; each category announces its name, exact amount, percentage and transaction count. Confirm colour is not needed to understand any value.
+- [ ] If testing a database containing another currency, confirm the summary explicitly says **INR expenses only** and excludes other currencies rather than combining them.
+
+Manual status for this section: **not yet tested**. The earlier API 24 acceptance record predates monthly analytics and must not be treated as coverage for it.
 - [ ] Optional: leave the app open across midnight. The date does not change while you look at it. It changes after you leave and return, or when you open the picker.

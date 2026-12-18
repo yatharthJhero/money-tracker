@@ -355,3 +355,34 @@ The app now has its first user-facing feature: add an expense and see it in the 
 - [x] Final non-device verification: `gradlew.bat assembleDebug testDebugUnitTest lintDebug --rerun-tasks --console=plain` — **BUILD SUCCESSFUL in 1m 59s**; JVM **183/183 passed**, 0 failed/errors/skipped; lint **0 errors, 10 warnings** (7 `GradleDependency`, 2 `NewerVersionAvailable`, 1 `ObsoleteLintCustomCheck`).
 - [x] Repository audit: schema versions 1 and 2 are present; no mutation markers, secret patterns, build outputs or machine-specific files are included; `git diff --check` is clean apart from Git's informational LF→CRLF notices.
 - [x] Developer authorized finalization through the phase handoff after providing these results. Commit and push results are reported in the handoff after they complete.
+
+## 2026-12-18 — Monthly spending analytics (branch `feature/spending-analytics`, uncommitted)
+- [x] Created `feature/spending-analytics` from finalized expense management (`a83fb92`); no merge to `main`.
+- [x] Added reactive month/currency persistence flow:
+  - `[start epoch day, next-month epoch day)` prevents overlap at month/year/leap boundaries;
+  - explicit `currency_code = INR` keeps currencies separate;
+  - Room returns rows instead of `SUM`, avoiding SQLite 64-bit aggregate overflow.
+- [x] Added exact domain analytics (`CalendarMonth`, `MonthlySpendingCalculator`, `PercentageFormatter`):
+  - `BigInteger` total/category sums and aggregate formatting;
+  - total and transaction count, category totals/counts, highest category, daily average and percentages;
+  - half-up nearest-paise average and half-up basis-point percentages;
+  - current month divides by elapsed days; history divides by the full calendar month;
+  - deterministic category ties use enum declaration order.
+- [x] Added a separate `SpendingAnalyticsViewModel` with reactive add/edit/delete updates, previous/next month navigation, no future selection and atomic date/month refresh on resume.
+- [x] Added `MonthlySpendingSection` between Add expense and Transactions:
+  - loaded/error/empty states, INR-only scope and previous/next destination semantics;
+  - exact text plus theme-aware category bars; category/amount/percentage/count remain understandable without colour;
+  - 48 dp controls, headings, narrow layout and large-font scrolling.
+- [x] No database schema, dependency, permission, backend, network or paid-service change.
+- [x] Tests added:
+  - JVM: month/leap/year bounds, exact totals beyond `Long`, currency/month isolation, rounding, ties, empty state, navigation, rollover and reactive add/edit/delete.
+  - SQLite/device: inclusive/exclusive range, currency filtering and reactive invalidation.
+  - Compose/device: loaded/empty summaries, exact accessibility descriptions, disabled future navigation, dark theme, 320 dp width and 200% text.
+- [x] Final local verification:
+  - `assembleDebug testDebugUnitTest lintDebug`: BUILD SUCCESSFUL.
+  - JVM: **206/206 passed** across 17 classes; 0 failures/errors/skips.
+  - Lint: **0 errors, 10 warnings** (7 dependency-version suggestions, 2 newer-version notices, 1 dependency lint-check compatibility warning); no analytics code warning.
+  - Direct isolated instrumentation on `Medium_Phone_API_37.0` (API 37), serial `emulator-5556`: **70/70 passed**. Only `com.yatha.moneytracker.isolated` and its test APK were installed on that serial.
+  - The connected API 24 acceptance device (`emulator-5554`) was never targeted by installation or instrumentation, so its regular-app data was not cleared or migrated.
+- [ ] Manual analytics acceptance remains pending: light/dark visual review, maximum font size, physical TalkBack, historical/empty month navigation and live edit/delete checks.
+- [x] Developer approved commit and push on 2026-12-18 with message `feat: implement reactive monthly spending analytics`; the resulting hash is reported in the development handoff.

@@ -50,6 +50,37 @@
     <string name="delete_expense_action_description">Delete expense: %1$s, %2$s, %3$s</string>
     <string name="action_cancel">Cancel</string>
 
+    <!-- Monthly spending analytics -->
+    <string name="analytics_title">Monthly spending</string>
+    <string name="analytics_previous">Previous</string>
+    <string name="analytics_next">Next</string>
+    <string name="analytics_previous_month_description">Show previous month, %1$s</string>
+    <string name="analytics_next_month_description">Show next month, %1$s</string>
+    <string name="analytics_previous_month_unavailable">Previous month unavailable</string>
+    <string name="analytics_next_month_unavailable">Next month unavailable</string>
+    <string name="analytics_currency_scope">INR expenses only</string>
+    <string name="analytics_loading">Calculating this month…</string>
+    <string name="analytics_error">Couldn\'t calculate monthly spending.</string>
+    <string name="analytics_empty_title">No spending this month</string>
+    <string name="analytics_empty_body">Choose an earlier month or add an expense for this month.</string>
+    <string name="analytics_total">Total spent</string>
+    <plurals name="analytics_transaction_count">
+        <item quantity="one">%1$d transaction</item>
+        <item quantity="other">%1$d transactions</item>
+    </plurals>
+    <plurals name="analytics_average_elapsed">
+        <item quantity="one">Daily average so far (%1$d day)</item>
+        <item quantity="other">Daily average so far (%1$d days)</item>
+    </plurals>
+    <plurals name="analytics_average_full_month">
+        <item quantity="one">Daily average across %1$d day</item>
+        <item quantity="other">Daily average across %1$d days</item>
+    </plurals>
+    <string name="analytics_highest_category">Highest-spending category</string>
+    <string name="analytics_breakdown">Category breakdown</string>
+    <string name="analytics_category_values">%1$s · %2$s · %3$s</string>
+    <string name="analytics_category_description">%1$s: %2$s, %3$s, %4$s</string>
+
     <!-- Edit expense -->
     <string name="edit_expense_title">Edit expense</string>
     <string name="save_changes">Save changes</string>

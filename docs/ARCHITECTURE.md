@@ -10,20 +10,20 @@
 ## Flow
 
 ```text
-ExpenseRoute ── shows ExpenseScreen or EditExpenseScreen, plus DeleteExpenseDialog
-   ▲ state (StateFlow)          │ events (saveExpense, startEdit, saveEdit, confirmDelete, …)
-   │                            ▼
-ExpenseViewModel ── validates with validateExpenseForm / RupeeAmountParser
-   │ suspend + Flow
-   ▼
+ExpenseRoute ── ExpenseScreen / EditExpenseScreen / DeleteExpenseDialog
+   ▲ state (StateFlow)                       │ UI events
+   ├── ExpenseViewModel ── validation + expense writes
+   └── SpendingAnalyticsViewModel ── selected month + exact monthly calculation
+                    │ suspend + reactive Flow
+                    ▼
 ExpenseRepository ── maps Expense <-> ExpenseEntity
-   ▼
+                    ▼
 ExpenseDao (Room) ── SQLite file money_tracker.db (app-private storage)
 ```
 
 Money calculations, parsing, validation and date conversion are plain Kotlin functions that are unit-tested without Android.
 
-**Implemented so far:** add an expense, list expenses, edit an expense, and delete an expense (with confirmation), all backed by Room. Category totals are not built yet.
+**Implemented so far:** add, list, edit and delete an expense (with confirmation), plus reactive monthly INR spending analytics and category totals, all backed by Room.
 
 ## Package layout
 
@@ -32,8 +32,9 @@ com.yatha.moneytracker
 ├── MainActivity.kt     Manual wiring: database -> repository -> ViewModel; shows ExpenseRoute
 ├── domain/
 │   ├── model/          Expense, ExpenseCategory
-│   ├── money/          RupeeAmountParser (text -> paise), MoneyFormatter (paise -> "₹1,23,456.78")
-│   └── time/           CalendarDate (date without time; API 24-safe)
+│   ├── analytics/      Exact monthly/category aggregation and percentage formatting
+│   ├── money/          RupeeAmountParser; MoneyFormatter (Long/BigInteger paise -> display text)
+│   └── time/           CalendarDate and CalendarMonth (API 24-safe calendar values)
 ├── data/
 │   ├── local/          Room: ExpenseEntity, ExpenseDao, MoneyTrackerDatabase, ExpenseMapper
 │   └── repository/     ExpenseRepository: the only data API the UI layer calls
@@ -41,6 +42,7 @@ com.yatha.moneytracker
     ├── expense/        ExpenseViewModel, ExpenseUiState, ExpenseFormValidation,
     │                   ExpenseScreen (route + main screen), ExpenseForm (shared form fields),
     │                   EditExpenseScreen, DeleteExpenseDialog
+    ├── analytics/      SpendingAnalyticsViewModel/state and MonthlySpendingSection
     └── theme/          Compose theme (template)
 ```
 
@@ -95,6 +97,12 @@ Rules:
   - The add form's default date follows it unless the user chose a date (`dateChosen`).
   - The edit form's date is never changed.
   - There is no midnight timer.
+- **Monthly spending (D-020):** `SpendingAnalyticsViewModel` is separate from expense-entry state and exposes one `SpendingAnalyticsUiState`.
+  - It starts on the current local month. Previous/Next navigate calendar months; Next is disabled on the current month, so the UI never selects a future month.
+  - On resume it re-reads today. A user viewing the old current month follows a month rollover; a deliberately selected historical month remains selected. A time-zone move that would make the selection future clamps it to the new current month.
+  - Each selection subscribes to `repository.observeExpensesInRange([month start, next month start), "INR")`. Inserts, edits (including date/category/amount changes) and deletes therefore recalculate the summary without a refresh button.
+  - `MonthlySpendingCalculator` produces the exact total, transaction count, category totals/counts, highest-spending category, daily average and category percentages. See **Money and dates** for arithmetic and tie rules.
+  - `MonthlySpendingSection` sits between the add form and Transactions in the existing `LazyColumn`. The month label and navigation have their own rows so they can wrap at large font sizes. Category bars also state category, amount, percentage and count in text and in a merged screen-reader description; colour is never the only signal.
 - **Not yet handled:**
   - Saved form state lasts only while Android keeps the app's task. Swiping the app away from Recents or force-stopping it discards it. Other edge cases are listed in D-018.
   - Manual TalkBack and delete-dialog landscape checks are still pending (`TECHNICAL_REVIEW.md` §7).
@@ -107,6 +115,7 @@ Rules:
   - Converted exactly with `BigDecimal`, never `Float` or `Double`.
   - Rejected with a specific reason: empty, malformed (commas, signs, symbols, exponents, non-ASCII digits), negative, zero, more than 2 decimals, or above ₹99,99,99,999.99.
 - **Display** (`MoneyFormatter.format`, D-013): integer arithmetic only. INR is shown as `₹` with Indian grouping (`₹1,23,456.78`). Whole rupees have no decimals (`₹100`, `₹1,00,000`); any other amount shows both paise digits (`₹49.50`, `₹0.01`). Nothing is rounded. This one function is used for rows, the delete dialog and screen-reader labels.
+- **Analytics arithmetic** (`MonthlySpendingCalculator`, D-020): each stored amount remains a `Long`, but totals and intermediate products are `BigInteger`. The app never asks SQLite to `SUM(amount_minor)`, because SQLite integer SUM can overflow. Daily averages round to the nearest paise with half-up integer division. Category shares round to the nearest basis point (0.01%) with half-up integer division; independently rounded shares may not add to exactly 100.00%. Equal category totals use `ExpenseCategory` declaration order as a deterministic tie-break. `Float` is used only to draw an already-rounded horizontal bar width, never for money or displayed percentages.
 - **Edit-field text** (`MoneyFormatter.formatForInput`): plain digits for the amount field when editing. No symbol or grouping, and no decimals for whole rupees (`10000` → `100`, `12550` → `125.50`). It always parses back to the same paise.
 - **Dates** (`CalendarDate`, D-015; details in `docs/TRANSACTION_DATES.md`):
   - A transaction has a **calendar date** with no time and no time zone. It is stored as an **epoch day** (days since 1970-01-01) in `transaction_epoch_day`. Display, editing, sorting and validation all use it, so a time-zone change never moves an expense to another day.
@@ -138,6 +147,7 @@ Index: `index_expenses_transaction_epoch_day_id` on (`transaction_epoch_day`, `i
 
 Behaviour:
 - **Ordering:** `observeExpenses()` returns the latest calendar date first (`transaction_epoch_day DESC`); ties are broken by `id` descending (most recently inserted first). Because `id` is unique, the order is deterministic, and it never depends on the time zone an expense was entered in.
+- **Monthly range:** `observeExpensesInRange()` returns rows for one explicit currency where `transaction_epoch_day >= start` and `< end`. The exclusive upper bound makes adjacent months non-overlapping. It returns rows, not an SQL aggregate; the domain layer sums them exactly.
 - **Insert:** `ExpenseRepository.addExpense` requires `id == 0` and returns the generated id. Inserting an existing id fails rather than overwriting.
 - **Update / delete:** these return `false` when no row has that id. The UI uses them to edit and delete; the ViewModel reports a missing row as `EXPENSE_NOT_FOUND`. `update` replaces every column of the row with that `id`, so callers must pass the original `createdAt`.
 - **Validation:** `Expense` rejects non-positive amounts on both write and read. An unknown stored category, or an epoch day outside years 1–9999, makes `toDomain()` throw rather than silently changing data; the UI then shows "Couldn't load your expenses."
@@ -165,13 +175,15 @@ Behaviour:
   - The domain model, parser, formatters, `CalendarDate` (checked against `java.time` for every date from year 1 to 9999, and against the JDK calendar in every time zone), the date picker's selectable-dates rule, form validation and mapper.
   - `TransactionDateTimeZoneTest`: how version-1 values behaved, and exactly which legacy values the migration's conversion can and cannot recover.
   - `ExpenseViewModel` with a `FakeExpenseDao` behind the real `ExpenseRepository`. The fake can delay or fail inserts, updates and deletes (one-shot failures, gates for in-flight writes), and records every call.
+  - `CalendarMonth`, `MonthlySpendingCalculator`, `PercentageFormatter`, aggregate `MoneyFormatter`, and `SpendingAnalyticsViewModel`: month/leap/year boundaries, current versus historical averages, rounding, deterministic ties, currency isolation, totals beyond `Long`, navigation and reactive add/edit/delete.
   - `testing/MainDispatcherRule` swaps `Dispatchers.Main` for a test dispatcher (`kotlinx-coroutines-test`).
 - `app/src/androidTest/` (emulator or device). These run against the **isolated** build type, application ID `com.yatha.moneytracker.isolated` (D-014). Gradle installs and uninstalls only that app, never the real `com.yatha.moneytracker`. Run them with `gradlew.bat connectedIsolatedAndroidTest`.
   - Room DAO and repository tests on `Room.inMemoryDatabaseBuilder`.
   - `MigrationTest`: version 1 → 2 on a separate database file (`migration-test.db`) inside the isolated app, with synthetic legacy rows from many time zones. It asserts that the app is the isolated one before it runs.
   - `TransactionDateScreenTest`: dates on screen and through the real date picker when the default time zone changes (only the test process's default; the emulator setting is not touched).
   - Compose UI tests (`ExpenseScreenTest` for adding and listing, `ExpenseManagementScreenTest` for editing and deleting), both of the stateless screen and of the real ViewModel with an in-memory database. `AccessibilityAndResponsiveScreenTest` checks a 320 dp row at 100%, 150% and 200% font scale, the maximum amount, a 200-character description, headings, radio semantics, live errors, scrolling and 48 dp action targets. They never touch real user data.
-  - The complete isolated suite is verified on API 24 and API 37.
+  - `MonthlySpendingSectionTest` checks loaded and empty analytics, disabled future navigation, exact text, category screen-reader descriptions, 48 dp controls, dark theme, 320 dp width and 200% font scale. `ExpenseDaoTest` checks the real SQLite month/currency query and its reactive invalidation.
+  - The expense-management suite was verified on API 24 and API 37. The analytics-extended suite (70 tests) is verified on API 37; analytics instrumentation on API 24 remains pending so the acceptance device's saved data is not disturbed.
 
 ## Privacy
 - Collect the minimum data needed.

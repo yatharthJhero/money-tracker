@@ -136,4 +136,24 @@ class FakeExpenseDao : ExpenseDao {
             },
         )
     }
+
+    override fun observeInDateRange(
+        startEpochDayInclusive: Long,
+        endEpochDayExclusive: Long,
+        currencyCode: String,
+    ): Flow<List<ExpenseEntity>> = flow {
+        observeFailure?.let { throw it }
+        emitAll(
+            table.map { rows ->
+                rows.filter { row ->
+                    row.transactionEpochDay >= startEpochDayInclusive &&
+                        row.transactionEpochDay < endEpochDayExclusive &&
+                        row.currencyCode == currencyCode
+                }.sortedWith(
+                    compareByDescending<ExpenseEntity> { it.transactionEpochDay }
+                        .thenByDescending { it.id },
+                )
+            },
+        )
+    }
 }

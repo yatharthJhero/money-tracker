@@ -3,6 +3,7 @@ package com.yatha.moneytracker.domain.money
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.math.BigInteger
 
 class MoneyFormatterTest {
 
@@ -65,6 +66,14 @@ class MoneyFormatterTest {
         assertEquals("₹92,23,37,20,36,85,47,758.07", inr(Long.MAX_VALUE))
         assertEquals("-₹92,23,37,20,36,85,47,758.08", inr(Long.MIN_VALUE))
         assertEquals("-₹92,23,37,20,36,85,47,758", inr(Long.MIN_VALUE + 8L))
+    }
+
+    @Test
+    fun exactAggregates_canExceedLongRange() {
+        val beyondLong = BigInteger.valueOf(Long.MAX_VALUE).multiply(BigInteger.TWO)
+
+        assertEquals("₹1,84,46,74,40,73,70,95,516.14", MoneyFormatter.format(beyondLong, "INR"))
+        assertEquals("USD 184,467,440,737,095,516.14", MoneyFormatter.format(beyondLong, "USD"))
     }
 
     @Test

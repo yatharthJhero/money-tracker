@@ -30,6 +30,8 @@ Versions were verified on 2026-11-28 from the Gradle files and Gradle's dependen
 | KSP (`com.google.devtools.ksp`) | 2.3.6 | 2.3.6 | Runs Room's annotation processor | Apache 2.0 | ₹0 |
 | kotlinx-coroutines | (transitive) | 1.9.0 | `suspend` / `Flow` / `StateFlow` | Apache 2.0 | ₹0 |
 
+Monthly analytics adds **no dependency**. Exact aggregate money uses `java.math.BigInteger` from the JDK/Android runtime; month boundaries use the existing integer-calendar code. SQLite/Room streams matching rows and does not perform `SUM`, avoiding 64-bit aggregate overflow (D-020).
+
 Notes:
 - `lifecycle-viewmodel-ktx` and `lifecycle-runtime-compose` were added explicitly on 2026-11-28, because the app now imports them directly. They were already on the runtime classpath at 2.9.4 through Compose, so no shipped version changed (D-010). *Correction (2026-11-28 review):* the compile classpath had resolved them to 2.8.7 while the catalog said 2.6.1. **Aligned on 2026-11-28 (D-017):** Core KTX, Activity Compose and Lifecycle are now declared at the versions already shipped, and `lifecycle-viewmodel-savedstate` is declared explicitly. A before/after resolution of all 174 configurations showed no runtime classpath change.
 - Why Room 2.8.5 and KSP 2.3.6, and when to change them, is in D-006. In short, KSP must be 2.3.1+ for AGP 9 built-in Kotlin, and KSP 2.3.7+ targets Kotlin 2.3.20+, which this project does not use yet.
@@ -50,7 +52,7 @@ Notes:
 
 ## Services
 
-None. There is no backend, cloud database, analytics, crash reporting, or paid API. Financial data does not leave the device by default; the database is excluded from cloud backup (D-007).
+None. There is no backend, cloud database, telemetry/product-analytics service, crash reporting, or paid API. The in-app spending summary is calculated locally and is not telemetry. Financial data does not leave the device by default; the database is excluded from cloud backup (D-007).
 
 ## Useful commands (Windows, project root)
 

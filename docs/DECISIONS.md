@@ -335,3 +335,20 @@ The dependency was therefore removed again. Instead, `MigrationTest` builds a ve
 - Suppose the app stays in the foreground past midnight and the user neither leaves it nor opens the picker. The form still shows the previous day, and saving stores that shown date (unchanged behaviour).
 - A time-zone change while the app is in the foreground is picked up at the next resume, picker opening or save.
 - A chosen date that becomes "in the future" after a move west is kept. Saving then reports it, and the user picks again.
+
+## D-020 — Calculate monthly spending from reactive rows with exact domain arithmetic
+**Status:** Accepted by the developer and implemented on `feature/spending-analytics` (2026-12-18).
+
+**Decision:**
+- Analytics remains on the one existing screen, between the add form and Transactions. It has a separate `SpendingAnalyticsViewModel`; no Navigation or chart dependency is added.
+- A month is `[CalendarMonth.startEpochDay, CalendarMonth.endEpochDayExclusive)`. Room filters by epoch day and explicit currency (`INR`) and emits matching rows whenever the table changes.
+- Room deliberately does **not** calculate `SUM(amount_minor)`. SQLite integer SUM can overflow. The domain calculator sums stored `Long` values into `BigInteger`, so even a valid database whose combined total exceeds `Long.MAX_VALUE` remains exact.
+- Current-month daily average divides by today's day of month; historical months divide by every calendar day in that month (including 29 February). Division rounds to the nearest paise, half up.
+- Category percentage is an integer number of basis points (0.01%), rounded half up. Each category is rounded independently, so displayed shares may differ from exactly 100% by a few hundredths. No `Float` or `Double` is used for an amount, average or displayed percentage.
+- Categories sort by total descending. Equal totals use `ExpenseCategory` declaration order, which also determines the highest-category tie. Empty months have no highest category.
+- The selected month cannot be after the current local month. On resume, a view of the former current month follows a rollover; deliberate history stays selected unless a time-zone move would make it future.
+- Bars are a compact comparison aid, not the data source: every row states its category, exact amount, percentage and transaction count in text and accessibility semantics. Ten stable light colours and ten stable dark colours map by category; meaning never depends on colour.
+
+**Why:** this keeps financial calculations deterministic and testable on API 24, reacts to every existing write path, preserves future multi-currency separation, adds no cost or network path, and avoids an otherwise real database overflow failure.
+
+**Revisit if:** the app adds income, currency selection/conversion, user-configurable month boundaries, or very large imported datasets where streaming every row in a month needs a different exact aggregation strategy.

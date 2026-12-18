@@ -56,4 +56,25 @@ interface ExpenseDao {
      */
     @Query("SELECT * FROM expenses ORDER BY transaction_epoch_day DESC, id DESC")
     fun observeAll(): Flow<List<ExpenseEntity>>
+
+    /**
+     * Observes one currency inside an epoch-day range. The upper bound is exclusive so adjacent
+     * months cannot overlap. Rows, rather than SQLite SUM values, are returned intentionally:
+     * SQLite integer SUM throws on 64-bit overflow, while the domain layer aggregates exactly
+     * with BigInteger.
+     */
+    @Query(
+        """
+        SELECT * FROM expenses
+        WHERE transaction_epoch_day >= :startEpochDayInclusive
+          AND transaction_epoch_day < :endEpochDayExclusive
+          AND currency_code = :currencyCode
+        ORDER BY transaction_epoch_day DESC, id DESC
+        """,
+    )
+    fun observeInDateRange(
+        startEpochDayInclusive: Long,
+        endEpochDayExclusive: Long,
+        currencyCode: String,
+    ): Flow<List<ExpenseEntity>>
 }
