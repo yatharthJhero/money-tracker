@@ -15,23 +15,23 @@ Versions were verified on 2026-11-28 from the Gradle files and Gradle's dependen
 | Compose compiler plugin | 2.2.10 | catalog `kotlin` | Must match the Kotlin Gradle plugin version. |
 | Java source/target compatibility | 11 | `app/build.gradle.kts` | |
 | compileSdk / targetSdk | 37 / 37 | `app/build.gradle.kts` | |
-| minSdk | 24 | `app/build.gradle.kts` | Room 2.8 requires 23+. No `java.time` (API 26) and no desugaring; dates use `java.util` (D-008). |
+| minSdk | 24 | `app/build.gradle.kts` | Room 2.8 requires 23+. No `java.time` (API 26) and no desugaring; calendar dates use the project's own `CalendarDate` (integer arithmetic) and `java.util`/`java.text` only for "today" and formatting (D-015). |
 
 ## App libraries
 
 | Library | Declared | Resolved | Purpose | Licence | Cost |
 |---|---|---|---|---|---|
 | Jetpack Compose (BOM) | 2026.02.01 | Compose UI/foundation 1.10.4, Material 3 1.4.0 | UI, DatePicker, chips | Apache 2.0 | ₹0 |
-| AndroidX Core KTX | 1.10.1 | 1.10.1 | Android basics | Apache 2.0 | ₹0 |
-| Activity Compose | 1.8.0 | 1.8.2 | `setContent`, `by viewModels` | Apache 2.0 | ₹0 |
-| Lifecycle: `runtime-ktx`, `viewmodel-ktx`, `runtime-compose` | 2.6.1 (`lifecycleRuntimeKtx`) | **2.9.4** (required by Compose 1.10.4) | `ViewModel`, `viewModelScope`, `collectAsStateWithLifecycle` | Apache 2.0 | ₹0 |
+| AndroidX Core KTX | 1.16.0 | 1.16.0 | Android basics | Apache 2.0 | ₹0 |
+| Activity Compose | 1.8.2 | 1.8.2 | `setContent`, `by viewModels` | Apache 2.0 | ₹0 |
+| Lifecycle: `runtime-ktx`, `viewmodel-ktx`, `runtime-compose`, `viewmodel-savedstate` | 2.9.4 (`lifecycleRuntimeKtx`) | 2.9.4 | `ViewModel`, `viewModelScope`, `collectAsStateWithLifecycle`, `LifecycleEventEffect`, `SavedStateHandle` | Apache 2.0 | ₹0 |
 | Room (`room-runtime`, `room-compiler`) | 2.8.5 | 2.8.5 | On-device SQLite persistence | Apache 2.0 | ₹0 |
 | Room Gradle plugin (`androidx.room`) | 2.8.5 | 2.8.5 | Schema export to `app/schemas/` | Apache 2.0 | ₹0 |
 | KSP (`com.google.devtools.ksp`) | 2.3.6 | 2.3.6 | Runs Room's annotation processor | Apache 2.0 | ₹0 |
 | kotlinx-coroutines | (transitive) | 1.9.0 | `suspend` / `Flow` / `StateFlow` | Apache 2.0 | ₹0 |
 
 Notes:
-- `lifecycle-viewmodel-ktx` and `lifecycle-runtime-compose` were added explicitly on 2026-11-28, because the app now imports them directly. They were already on the classpath at 2.9.4 through Compose, so no resolved version changed (D-010).
+- `lifecycle-viewmodel-ktx` and `lifecycle-runtime-compose` were added explicitly on 2026-11-28, because the app now imports them directly. They were already on the runtime classpath at 2.9.4 through Compose, so no shipped version changed (D-010). *Correction (2026-11-28 review):* the compile classpath had resolved them to 2.8.7 while the catalog said 2.6.1. **Aligned on 2026-11-28 (D-017):** Core KTX, Activity Compose and Lifecycle are now declared at the versions already shipped, and `lifecycle-viewmodel-savedstate` is declared explicitly. A before/after resolution of all 174 configurations showed no runtime classpath change.
 - Why Room 2.8.5 and KSP 2.3.6, and when to change them, is in D-006. In short, KSP must be 2.3.1+ for AGP 9 built-in Kotlin, and KSP 2.3.7+ targets Kotlin 2.3.20+, which this project does not use yet.
 
 ## Testing
@@ -45,7 +45,8 @@ Notes:
 | Compose UI test (`ui-test-junit4`, `ui-test-manifest`) | via BOM (1.10.4) | Compose UI tests | Apache 2.0 |
 
 - Keep `kotlinxCoroutines` in the catalog equal to the app's resolved coroutines version.
-- Room database tests use `Room.inMemoryDatabaseBuilder` from `room-runtime`. Add `androidx.room:room-testing` with the first schema migration.
+- Room database tests use `Room.inMemoryDatabaseBuilder` from `room-runtime`.
+- **`androidx.room:room-testing` is not used** (approved 2026-11-28, tried, removed again). Its `MigrationTestHelper` reads schema JSON with `kotlinx-serialization` 1.8, but the app ships 1.7.3 (through Lifecycle 2.9.4). Instrumented tests run inside the app's process, so the test APK is held to the app's version, and the helper fails with `AbstractMethodError`. Making it work would mean upgrading an app dependency, which was out of scope. `MigrationTest` instead builds old-version files from `app/schemas/` and opens them through `MoneyTrackerDatabase.create`; Room validates the migrated schema on open (D-015). Reconsider when the app's `kotlinx-serialization` reaches 1.8+ through a normal upgrade.
 
 ## Services
 
@@ -55,11 +56,16 @@ None. There is no backend, cloud database, analytics, crash reporting, or paid A
 
 ```powershell
 .\gradlew.bat assembleDebug testDebugUnitTest   # build + JVM unit tests
-.\gradlew.bat connectedDebugAndroidTest         # instrumented + Compose UI tests (needs a running emulator/device)
+.\gradlew.bat connectedIsolatedAndroidTest      # instrumented + Compose UI tests (needs a running emulator/device).
+                                                # Installs/uninstalls ONLY com.yatha.moneytracker.isolated (D-014);
+                                                # the real app and its expenses are never touched.
 .\gradlew.bat lintDebug                         # Android Lint
-.\gradlew.bat installDebug                      # install the debug app on the running emulator/device
+.\gradlew.bat installDebug                      # install the debug app on the running emulator/device.
+                                                # WARNING: this replaces the REGULAR app's code and migrates its
+                                                # database to version 2 on first launch (D-015). For testing use
+                                                # installIsolated / the 'isolated' variant (docs/MANUAL_TESTING.md).
 .\gradlew.bat buildEnvironment                  # shows plugin versions, incl. kotlin-gradle-plugin
 
 # Run one instrumented test class:
-.\gradlew.bat connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=com.yatha.moneytracker.ui.expense.ExpenseScreenTest"
+.\gradlew.bat connectedIsolatedAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=com.yatha.moneytracker.ui.expense.ExpenseScreenTest"
 ```

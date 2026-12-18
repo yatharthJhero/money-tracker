@@ -34,7 +34,17 @@ android {
                 packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
             }
         }
+        // A copy of debug with its own application ID, used only as the target of instrumented
+        // tests. Gradle installs and then uninstalls the app under test after every
+        // connected*AndroidTest run; with this ID that can never touch the real
+        // com.yatha.moneytracker app or the expenses stored in it. See docs/DECISIONS.md (D-014).
+        create("isolated") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".isolated"
+        }
     }
+    // Run instrumented tests against the isolated app, not debug (D-014).
+    testBuildType = "isolated"
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
@@ -55,6 +65,9 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)
+    // SavedStateHandle, used to keep form input across process death. Already on the classpath
+    // through activity-compose; declared because the app now uses it directly (D-017, D-018).
+    implementation(libs.androidx.lifecycle.viewmodel.savedstate)
     implementation(libs.androidx.room.runtime)
     ksp(libs.androidx.room.compiler)
     testImplementation(libs.junit)
@@ -65,4 +78,7 @@ dependencies {
     androidTestImplementation(libs.androidx.junit)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
+    // Compose UI tests need this manifest entry in the app under test, which is the
+    // isolated build type (D-014). Same artifact as above; nothing new is downloaded.
+    "isolatedImplementation"(libs.androidx.compose.ui.test.manifest)
 }

@@ -6,6 +6,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.yatha.moneytracker.data.local.MoneyTrackerDatabase
 import com.yatha.moneytracker.domain.model.Expense
 import com.yatha.moneytracker.domain.model.ExpenseCategory
+import com.yatha.moneytracker.domain.time.CalendarDate
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -45,8 +46,8 @@ class ExpenseRepositoryTest {
         currencyCode: String = "INR",
         category: ExpenseCategory = ExpenseCategory.FOOD,
         description: String = "Lunch",
-        transactionDate: Long = JAN_2,
-        createdAt: Long = JAN_3,
+        transactionDate: CalendarDate = JAN_2,
+        createdAt: Long = CREATED_AT,
     ) = Expense(
         id = ExpenseRepository.NEW_EXPENSE_ID,
         amount = amount,
@@ -65,7 +66,7 @@ class ExpenseRepositoryTest {
             category = ExpenseCategory.HEALTH,
             description = "Pharmacy",
             transactionDate = JAN_1,
-            createdAt = JAN_3,
+            createdAt = CREATED_AT,
         )
 
         val id = repository.addExpense(expense)
@@ -121,7 +122,7 @@ class ExpenseRepositoryTest {
 
     @Test
     fun updateExpense_changesStoredFields_andKeepsCreatedAt() = runBlocking<Unit> {
-        val id = repository.addExpense(newExpense(transactionDate = JAN_2, createdAt = JAN_3))
+        val id = repository.addExpense(newExpense(transactionDate = JAN_2, createdAt = CREATED_AT))
         val edited = repository.getExpense(id)!!.copy(
             amount = 25_000L,
             currencyCode = "EUR",
@@ -135,7 +136,7 @@ class ExpenseRepositoryTest {
         val stored = repository.getExpense(id)
         assertEquals(edited, stored)
         assertEquals(JAN_1, stored?.transactionDate)
-        assertEquals(JAN_3, stored?.createdAt)
+        assertEquals(CREATED_AT, stored?.createdAt)
     }
 
     @Test
@@ -174,8 +175,9 @@ class ExpenseRepositoryTest {
 
     private companion object {
         // Midnight UTC on 1, 2 and 3 January 2026, in epoch milliseconds.
-        const val JAN_1 = 1_767_225_600_000L
-        const val JAN_2 = 1_767_312_000_000L
-        const val JAN_3 = 1_767_398_400_000L
+        val JAN_1 = CalendarDate(2026, 1, 1)
+        val JAN_2 = CalendarDate(2026, 1, 2)
+        val JAN_3 = CalendarDate(2026, 1, 3)
+        const val CREATED_AT = 1_767_398_400_000L // 3 Jan 2026 00:00 UTC
     }
 }

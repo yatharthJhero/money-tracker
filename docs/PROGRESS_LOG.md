@@ -107,4 +107,251 @@
   - Lint: 0 errors, 17 warnings. These are the same 17 as before: 8 dependency-version notices, 7 unused template colours, a redundant manifest label, and a lifecycle lint-jar notice.
 - [ ] Still not checked: a minSdk 24 device or emulator, large font sizes, TalkBack.
 
+## 2026-11-28 — Expense entry committed; expense management (branch `feature/expense-management`)
+- [x] Expense entry committed as `3937935` ("feat: add expense entry screen and transaction list") and pushed to `origin/feature/expense-entry`. Not merged into `main`.
+- [x] Branch `feature/expense-management` created from `3937935`.
+- [x] **Edit an expense** (D-012):
+  - Each transaction row has an **Edit** button.
+  - It opens a full-screen form pre-filled with the amount (`125.50`, or `100` for whole rupees), category, description and date.
+  - The form uses the same validation as adding. It has Save changes and Cancel; system Back acts as Cancel.
+  - Saving updates the existing row: same `id` and `createdAt`, no insert. The list re-sorts after a date change.
+  - Duplicate taps are ignored while saving.
+  - A failed save keeps the changes and offers a retry; a missing row is reported as "That expense no longer exists".
+  - The unfinished add form is preserved through opening, saving and cancelling an edit.
+- [x] **Delete an expense**:
+  - Each row has a **Delete** button.
+  - It opens a confirmation dialog showing the amount, category, date and description, with Cancel and Delete.
+  - Only that row is deleted, by id.
+  - Repeated confirms, Cancel and Back are ignored while deleting.
+  - Feedback is specific: "Expense deleted.", "Couldn't delete the expense. It has not been removed.", or "That expense no longer exists…".
+- [x] `MoneyFormatter.formatForInput` (paise → editable text), with a round-trip test through `RupeeAmountParser` for 2,007 values.
+- [x] No new dependencies, no schema change, no new permissions.
+- [x] Verified with `gradlew.bat assembleDebug :app:testDebugUnitTest --rerun :app:connectedDebugAndroidTest :app:lintDebug --rerun`: BUILD SUCCESSFUL.
+  - JVM unit tests: **101/101 passed**: `ExampleUnitTest` 1, `ExpenseTest` 6, `ExpenseMapperTest` 11, `RupeeAmountParserTest` 20, `MoneyFormatterTest` 8, `CalendarDateTest` 9, `ExpenseFormValidationTest` 9, `ExpenseViewModelTest` 37.
+  - Instrumented tests on the `Pixel_7` AVD (API 37): **40/40 passed**: `ExampleInstrumentedTest` 1, `ExpenseDaoTest` 13, `ExpenseRepositoryTest` 10, `ExpenseScreenTest` 7, `ExpenseManagementScreenTest` 9.
+  - `ExpenseManagementScreenTest` also passed 2 further isolated runs (9/9 each).
+  - Lint: 0 errors, 17 warnings. These are the same 17 as before; none come from the new code.
+- [x] Mutation check: eight deliberate bugs in `ExpenseViewModel`, each caught by at least one JVM test, then reverted. The file was confirmed byte-identical afterwards.
+  - Inserting instead of updating; overwriting `createdAt`; removing the save-edit guard; removing the confirm-delete guard.
+  - `startEdit` wiping the add form; always using noon on edit; allowing cancel while saving; deleting the wrong id.
+- [x] Emulator check by Claude, driving the installed debug app through `adb` (synthetic data; app data cleared afterwards). Dark theme was active.
+  - The rows show Edit and Delete.
+  - The edit screen is pre-filled.
+  - Cancel returns to the list with its scroll position kept.
+  - The delete dialog shows the details.
+  - Confirming removes only that expense and shows "Expense deleted.".
+- [ ] Not yet checked by the developer by hand. Not checked: TalkBack reading of the row buttons, large font sizes, light theme for the new screens, a minSdk 24 device.
+- [ ] Not committed (awaiting developer approval).
+- [ ] Item C of the request ("Improve monetary amount display") was cut off in the instructions received, so it is not implemented yet. (Done later the same day; see the next entry.)
+
+## 2026-11-28 — Amount display, test isolation, date investigation (branch `feature/expense-management`, uncommitted)
+- [x] D-012 approved by the developer; status set to Accepted.
+- [x] **Data-loss incident recorded.** Earlier `connectedDebugAndroidTest` runs uninstalled `com.yatha.moneytracker` on the emulator; Gradle does this after every instrumented run. A `pm clear` after Claude's adb check also cleared its data. Together these deleted the expenses the developer had entered for manual testing. Neither can be undone.
+  - The app was not installed on the emulator when this session began, so no further data was at risk.
+- [x] **Test isolation (D-014).** Instrumented tests now target the `isolated` build type (`com.yatha.moneytracker.isolated`, launcher name "Money Tracker (test)").
+  - The `--info` log of the verification run shows that only `com.yatha.moneytracker.isolated` and `com.yatha.moneytracker.isolated.test` were installed and uninstalled.
+  - `ExampleInstrumentedTest` now fails if the tests ever target the real app ID.
+  - JVM unit tests stay on debug via `android.onlyEnableUnitTestForTheTestedBuildType=false`.
+- [x] **Amount display (D-013).** Whole rupees have no decimals (`₹100`, `₹250`, `₹1,00,000`); amounts with paise show both digits (`₹49.50`, `₹199.99`, `₹0.01`).
+  - The rule applies to transaction rows, the delete dialog and screen-reader labels through `MoneyFormatter.format`.
+  - Edit text stays plain digits (`100`, `49.50`, `100000`).
+  - Input rules, `Long` paise storage and integer-only arithmetic are unchanged.
+- [x] Tests added or updated:
+  - `MoneyFormatterTest` 8 → 13:
+    - the required examples;
+    - paise always shown with 2 digits;
+    - exactness: the display text, without `₹` and commas, parses back to the same paise for 20,013 amounts up to the maximum;
+    - display shape;
+    - edit text contains only characters the parser accepts.
+  - `ExpenseViewModelTest` +1: editing without changes restores and saves the exact paise for 8 amounts, from `0.01` to the maximum.
+  - `ExpenseManagementScreenTest` +1: `₹1,00,000` is shown without decimals in the row, the screen-reader labels and the delete dialog; the edit field shows `100000`; saving unchanged keeps the record identical. The `₹150.00` / `₹40.00` expectations became `₹150` / `₹40`.
+- [x] Formatter mutation check: three deliberate bugs, all caught, then reverted. The file was confirmed byte-identical.
+  - No zero padding; hiding single-digit paise; always showing two decimals.
+- [x] **Date investigation (Part D)**: `docs/TRANSACTION_DATES.md`, `TransactionDateTimeZoneTest` (8 JVM tests over every region zone and every day of 2026), and an independent Python/IANA cross-check.
+  - Noon survives every daylight-saving change within a zone.
+  - Dates shift by a day after moves of 12 h or more (e.g. India → Los Angeles shows 27 Nov for a 28 Nov expense).
+  - The original date can be recovered exactly from existing rows for entries made at offsets in (−12:00, +12:00].
+  - Proposal D-015 (epoch day + migration): **not implemented**, awaiting approval.
+- [x] Emulator check by Claude on the **isolated** app only. The script refuses to act unless `com.yatha.moneytracker.isolated` is in the foreground.
+  - Saved ₹100 and ₹49.50: rows show `₹100` and `₹49.50`.
+  - The delete dialog shows `₹100`; the edit field shows `100`.
+  - The isolated app was uninstalled by the following Gradle test run.
+- [x] Verified with `gradlew.bat --info assembleDebug :app:testDebugUnitTest --rerun :app:connectedIsolatedAndroidTest :app:lintDebug --rerun`: BUILD SUCCESSFUL.
+  - JVM unit tests: **115/115 passed**: `ExampleUnitTest` 1, `ExpenseTest` 6, `ExpenseMapperTest` 11, `RupeeAmountParserTest` 20, `MoneyFormatterTest` 13, `CalendarDateTest` 9, `TransactionDateTimeZoneTest` 8, `ExpenseFormValidationTest` 9, `ExpenseViewModelTest` 38.
+  - Instrumented tests on the `Pixel_7` AVD (API 37), isolated app: **41/41 passed**: `ExampleInstrumentedTest` 1, `ExpenseDaoTest` 13, `ExpenseRepositoryTest` 10, `ExpenseScreenTest` 7, `ExpenseManagementScreenTest` 10.
+  - Lint: 0 errors, 17 warnings, the same 17 as before.
+- [ ] Not committed (the developer asked for no commit or push yet).
+- [ ] Still not checked by the developer by hand: edit/delete and the new amount display, TalkBack, large fonts, light theme, a minSdk 24 device.
+
+## 2026-11-28 — Transaction dates: epoch day and schema version 2 (branch `feature/expense-management`, uncommitted)
+- [x] Developer decisions recorded: D-014 Accepted; D-015 approved in principle, subject to migration safeguards; `room-testing` 2.8.5 approved (test only, ₹0).
+- [x] **Calendar dates (D-015).**
+  - `transaction_epoch_day` is the source of truth for display, editing, sorting and validation.
+  - "Today" is the device's local date.
+  - The date picker's UTC values are read only as UTC dates.
+  - `CalendarDate` uses integer arithmetic, works on minSdk 24 without desugaring, and rejects invalid days.
+  - New `CalendarDateFormatter` formats in UTC.
+- [x] **Database version 2** with `MIGRATION_1_2`:
+  - adds the column, backfills `floorDiv(transaction_date, 86 400 000)`, and adds an index;
+  - one transaction, no destructive fallback;
+  - every existing value preserved;
+  - schema `app/schemas/.../2.json` exported (`1.json` unchanged).
+- [x] **Edit rule:** the latest allowed date is the later of today and the expense's own date. Found while testing: after moving west, an expense dated today in India was otherwise "in the future" and could not be saved.
+- [x] **Migration ambiguity re-examined** (task 2). The earlier claim that uncertain legacy rows are "detectable" was wrong and has been corrected in `TRANSACTION_DATES.md` §6 and D-015:
+  - Different dates entered in different zones give identical stored values (28 Nov Auckland = 27 Nov Pago Pago).
+  - Exact for entries made above −12:00 and up to +12:00 (all Indian entries).
+  - Entries made above +12:00 come out one day early; entries at −12:00 one day late.
+  - The policy for those rows is recorded as **D-016 (open)**.
+- [x] `room-testing` tried and removed again: `MigrationTestHelper` fails with `AbstractMethodError`, because it needs `kotlinx-serialization` 1.8 and the app ships 1.7.3. `gradle/libs.versions.toml` and `app/build.gradle.kts` are back to their earlier dependencies. `MigrationTest` uses the committed `1.json` and the app's own `MoneyTrackerDatabase.create` instead.
+- [x] Tests added or updated:
+  - **JVM** (115 → 145):
+    - `CalendarDateTest` 9 → 15: `java.time` agreement for years 1–9999; JDK calendar in every zone through 2026; DST days; picker conversions; leap/month/year ends; invalid dates.
+    - `CalendarDateFormatterTest` 4 (new).
+    - `DatePickerSelectableDatesTest` 3 (new).
+    - `TransactionDateTimeZoneTest` 8 → 12: legacy conversion exactness, collision pairs, early/late cases, `created_at` cannot help.
+    - `ExpenseTest` 6 → 9.
+    - `ExpenseMapperTest` 11 → 14.
+    - `ExpenseViewModelTest` 38 → 45: dates in every zone; after a zone change; edit date limit; calendar order; month/year ends and leap days; today on DST days.
+  - **Instrumented** (41 → 53):
+    - `ExpenseDaoTest` 13 → 15: order follows the epoch day, not the timestamp; both stored exactly.
+    - `MigrationTest` 7 (new). Synthetic version-1 rows from India, UTC, Los Angeles, New York, São Paulo, Honolulu, Pago Pago, Fiji, Auckland, Chatham, Tongatapu, Kiritimati and Etc/GMT+12, plus pre-1970 dates, month/year ends, a leap day, the maximum amount and a deleted id. It checks:
+      - every value preserved;
+      - exact dates for (−12, +12];
+      - one day early above +12;
+      - SQL floor division for extreme values (including `Long.MIN_VALUE`);
+      - the app's builder upgrades the file and shows the same expenses;
+      - the migrated schema is identical to a fresh install;
+      - without the migration, Room refuses to open and the file is untouched.
+    - `TransactionDateScreenTest` 3 (new): dates on screen and through the real date picker in extreme default zones; editing after moving west.
+    - `ExpenseRepositoryTest`, `ExpenseScreenTest`, `ExpenseManagementScreenTest` updated for `CalendarDate`.
+- [x] **Mutation checks.** Deliberate bugs were planted in groups, the tests run, then the source restored. Each restore was checked byte-identical by SHA-256.
+  - JVM group: 16 failures across 6 classes. The bugs:
+    - formatter not in UTC;
+    - picker rule in the local zone;
+    - raw offset instead of DST;
+    - century leap-year rule removed;
+    - edit limited to today;
+    - new date keeps the old timestamp.
+  - Device group 1: 6 failures (`MigrationTest` 4, `ExpenseDaoTest` 1, `TransactionDateScreenTest` 1). The bugs:
+    - SQL truncation instead of floor;
+    - sorting by `transaction_date`;
+    - edit limited to today.
+  - Device group 2: 10 failures. The bugs:
+    - migration without the index: all 7 `MigrationTest` tests, via Room's schema validation;
+    - formatter not in UTC: all 3 `TransactionDateScreenTest` tests.
+- [x] **On-device upgrade, isolated app only:**
+  1. A version-1 build of `com.yatha.moneytracker.isolated` was installed and ₹100 Rent, ₹49.50 Food and ₹0.01 Other were entered through its UI on 28 Nov 2026 (IST).
+  2. A copy of its database was taken, then the version-2 build was installed over it with `adb install -r`.
+  3. Results:
+     - All 3 rows had identical `id`, amount, currency, category, description, `transaction_date` and `created_at`.
+     - `transaction_epoch_day` was 20785 (28 Nov 2026) for each; user_version 1 → 2; the index was present.
+     - Screen-reader labels were identical before and after ("₹100, Rent, Nov 28, 2026" etc.).
+  4. The first post-upgrade capture listed one row only because the list had not been scrolled; after scrolling, all three matched.
+- [x] **Regular app untouched.** `pm list packages` showed no `com.yatha.moneytracker` before or after every run. The `--info` log of the final run shows only `com.yatha.moneytracker.isolated` and `.isolated.test` installed and uninstalled. The emulator's time-zone setting was never changed; tests change only the test process's default zone.
+- [x] Verified with `ANDROID_SERIAL=emulator-5554 gradlew.bat --info assembleDebug :app:testDebugUnitTest --rerun :app:connectedIsolatedAndroidTest :app:lintDebug --rerun`: **BUILD SUCCESSFUL in 4m 4s**.
+  - JVM unit tests: **145/145 passed**: `ExampleUnitTest` 1, `ExpenseMapperTest` 14, `ExpenseTest` 9, `MoneyFormatterTest` 13, `RupeeAmountParserTest` 20, `CalendarDateFormatterTest` 4, `CalendarDateTest` 15, `TransactionDateTimeZoneTest` 12, `DatePickerSelectableDatesTest` 3, `ExpenseFormValidationTest` 9, `ExpenseViewModelTest` 45.
+  - Instrumented tests on the `Pixel_7` AVD (API 37), isolated app: **53/53 passed**: `ExampleInstrumentedTest` 1, `ExpenseDaoTest` 15, `MigrationTest` 7, `ExpenseRepositoryTest` 10, `ExpenseManagementScreenTest` 10, `ExpenseScreenTest` 7, `TransactionDateScreenTest` 3.
+  - Lint: 0 errors, 17 warnings: the same 17 as before (7 unused template colours, 8 dependency-version notices, 1 redundant label, 1 obsolete library lint check).
+- [ ] **D-016 open:** the policy for legacy dates in the uncertain window. Before installing version 2 over the regular installation, run the read-only check in `TRANSACTION_DATES.md` §7.
+- [ ] Regular installation not upgraded (it is not installed on the emulator; no real database was opened or migrated).
+- [ ] Not verified on an API 24 device (no such emulator exists here).
+- [ ] Not committed (the developer asked for no commit, push or merge).
+
+## 2026-11-28 — Technical review and manual-test preparation (branch `feature/expense-management`, uncommitted)
+- [x] Developer decisions recorded:
+  - D-015 Accepted: epoch-day architecture, legacy `transaction_date` kept, edit date rule, `room-testing` removal.
+  - D-016 Accepted: UTC-date policy as the default, with limitations documented.
+  - `TRANSACTION_DATES.md` §7 now states what the read-only count can and cannot establish, and adds a post-upgrade consistency query.
+- [x] **Technical review** written to `docs/TECHNICAL_REVIEW.md`. **No production code, test code or dependency was changed.**
+  - Maximum amount: some cap is required (`Long` totals, SQLite `SUM` overflow), but the exact value is a product choice. Keep it.
+  - Lifecycle mismatch: the catalog says 2.6.1, the compile classpath resolves 2.8.7 and the runtime classpath 2.9.4. Activity Compose and Core KTX have the same pattern.
+    - Dry run of the alignment (catalog backed up, edited, all 174 configurations resolved, restored and checked byte-identical by SHA-256): **0 runtime classpaths changed**; 7 compile classpaths rose to the runtime versions.
+    - Not applied.
+  - Process death and stale midnight date: both confirmed by code reading. Recommended designs (`SavedStateHandle` with primitive keys; a `dateChosen` flag plus refresh on resume) are documented, not implemented.
+  - Lint: 17 warnings categorised.
+    - Cleanup before MVP: 7 unused template colours, 1 redundant label.
+    - Dependency notices: the 3 Lifecycle ones are the version mismatch; 2 are deliberately pinned.
+    - 1 lint check that can't load. None is a correctness issue.
+  - API 24:
+    - Static review found no unsupported API (lint `NewApi` clean; manual search).
+    - Only an API 37 system image is installed. Google's repository offers free API 24 images (`default;x86_64` ~400 MB, `google_apis;x86_64` ~1.07 GB). Not downloaded.
+    - **Runtime compatibility not verified.** The date picker uses a different calendar implementation below API 26.
+  - Accessibility and large fonts:
+    - Code review, plus screenshots at a 2.0× font scale from a temporary test in the isolated app (deleted afterwards; no device setting changed).
+    - **Found:** in list rows the amount wraps inside the number ("₹99,99,99,999." / "99"), and the description shrinks to about 3 words.
+    - Add and edit forms: nothing clipped.
+    - The delete dialog could not be checked this way: it uses its own window, which ignores the test's font override.
+    - TalkBack not run.
+- [x] `docs/MANUAL_TESTING.md`: Android Studio steps for the `isolated` variant, plus a checklist for amounts, editing, cancelling, unfinished input, deleting, persistence, themes, rotation, large fonts, TalkBack and dates.
+- [x] `installIsolated` confirmed to exist. `TECH_STACK.md` now warns that `installDebug` or running the `debug` variant replaces the regular app and migrates its database.
+- [x] Device safety: the regular app was not installed before or after. The temporary capture runs used `leaveApksInstalledAfterRun`. Afterwards only `com.yatha.moneytracker.isolated` and `.isolated.test` were uninstalled (by hand, which Gradle normally does); `pm list packages | grep yatha` was then empty.
+- [x] Test status: no code changed since the last full run in this log (BUILD SUCCESSFUL; JVM 145/145; instrumented 53/53; lint 0 errors, 17 warnings), so it was not repeated.
+- [ ] Developer manual test pass (`MANUAL_TESTING.md`).
+- [ ] Approval needed before any of the recommended fixes, the catalog alignment, or upgrading the regular installation.
+- [ ] Not committed (the developer asked for no commit, push or merge).
+
 The app now has its first user-facing feature: add an expense and see it in the list. Update this log only after work is actually completed and verified.
+
+## 2026-11-28 — Dependency alignment, process-death recovery, date refresh, lint cleanup (branch `feature/expense-management`, uncommitted)
+- [x] Developer decisions:
+  - Keep the maximum amount (D-009).
+  - Approve the catalog alignment (D-017), `SavedStateHandle` (D-018) and the default-date refresh (D-019).
+  - Budget stays ₹0.
+- [x] **Dependency alignment (D-017):** `coreKtx` 1.16.0, `activityCompose` 1.8.2, `lifecycleRuntimeKtx` 2.9.4. `lifecycle-viewmodel-savedstate` is declared explicitly at 2.9.4.
+  - All 174 configurations were resolved before and after, and compared module by module.
+  - **0 of 7 runtime classpaths changed.**
+  - The 7 compile classpaths rose to the runtime versions.
+  - No other dependency changed.
+- [x] **Process death (D-018):**
+  - New `ExpenseSavedState` (plain values only), wired through `createSavedStateHandle()`.
+  - The add form, an open edit screen, and the unfinished add input behind it are restored.
+  - The delete confirmation is not restored, and nothing is replayed.
+  - A restored edit of a deleted expense closes with "not found".
+  - An interrupted save is checked with the new read-only `ExpenseDao.existsWithCreatedAt`, so it cannot be saved twice. No schema change.
+- [x] **Default date (D-019):** `dateChosen`, `refreshToday()` on resume (`LifecycleEventEffect`) and when the picker opens.
+  - The picker limit and validation share `latestAllowedDate`.
+  - The picker no longer reads the system clock.
+- [x] **Cleanup:** `res/values/colors.xml` (7 unused template colours) deleted; it is tracked in Git, so it can be recovered. The activity's duplicate `android:label` was removed.
+- [x] **Tests added:**
+  - JVM: `ExpenseViewModelRestoreTest` (22), `ExpenseViewModelTodayTest` (15), `latestAllowedDate` (1).
+  - Instrumented: `ProcessDeathRestorationTest` (3, real `MainActivity`), `DefaultDateRefreshScreenTest` (2), the DAO query (1).
+  - One existing expectation now includes `dateChosen = true`.
+- [x] **Mutation check:** 11 JVM mutations were planted one at a time, and 3 device mutations together in one run (each aimed at a different test). Every mutation made at least one test fail. Files were restored byte-identical, checked by SHA-256.
+- [x] **Real process kill** of the isolated app on the API 37 emulator: Home, then `am kill com.yatha.moneytracker.isolated`; the process was confirmed gone, then the app was relaunched.
+  - Restored: the add form (amount, Rent chip, description, default date), and the edit screen with an unsaved amount change. Cancel left the row unchanged.
+  - Not restored: an open delete dialog. The row was still there.
+  - Afterwards only the isolated app was uninstalled; no Money Tracker package remains.
+- [x] **Final verification** (after all changes):
+  - `gradlew.bat :app:assembleDebug :app:testDebugUnitTest --rerun :app:lintDebug --rerun`: BUILD SUCCESSFUL. **JVM 183/183.** **Lint: 0 errors, 10 warnings**, down from 17: 9 dependency-version notices (one new, for the explicitly declared `lifecycle-viewmodel-savedstate`) and the Lifecycle lint-jar notice. Nothing suppressed.
+  - `ANDROID_SERIAL=emulator-5554 gradlew.bat :app:connectedIsolatedAndroidTest`: BUILD SUCCESSFUL. **Instrumented 59/59** on the Pixel_7 API 37 emulator.
+  - The emulator had no `com.yatha` package before or after. The regular app was never installed, opened or modified.
+- [ ] Not verified on API 24.
+- [ ] TalkBack and large-font checks of the changed screens not repeated. Visual layout is unchanged.
+- [ ] Developer manual test pass (`MANUAL_TESTING.md` §4 and §12 updated).
+- [ ] Not committed (the developer asked for no commit, push or merge).
+
+## 2026-12-18 — Part E2 responsive UI, accessibility and API 24 verification (branch `feature/expense-management`, uncommitted)
+- [x] Re-verified the repository before editing: `C:\Users\yatha\AndroidStudioProjects\money-tracker`, remote `https://github.com/yatharthJhero/money-tracker.git`, branch `feature/expense-management`, HEAD `3937935`. The existing E1/expense-management tracked and untracked work was preserved.
+- [x] **Responsive transaction rows:** category and date share the overline; the amount uses the full width on one non-wrapping line; descriptions are no longer limited to two lines. Description input now grows to three lines.
+- [x] **Accessibility:** labelled category selectable group with radio roles; category/date errors are polite live regions; headings for app/add/transactions/edit/delete; scrollable delete details; explicit 48 dp minimum targets; expense-specific Edit/Delete descriptions preserved.
+- [x] Added `AccessibilityAndResponsiveScreenTest` (6 tests): 320 dp layout at 100%, 150% and 200% font scale with the maximum amount and a 200-character description, plus semantics, headings, scrolling and touch targets.
+- [x] Installed Google's free `system-images;android-24;default;x86_64` image and created `Money_Tracker_API_24`. Existing API 37 AVDs were preserved. Mandatory financial cost: **₹0**.
+- [x] Made the synthetic migration boundary fixture deterministic across Android time-zone databases: fixed `GMT+12:00` replaces future `Pacific/Fiji` rules. Production migration code did not change.
+- [x] **Final verification:**
+  - `gradlew.bat assembleDebug testDebugUnitTest lintDebug --rerun-tasks`: BUILD SUCCESSFUL. **JVM 183/183 passed.** Lint: **0 errors, 10 warnings** (7 `GradleDependency`, 2 `NewerVersionAvailable`, 1 `ObsoleteLintCustomCheck`); nothing suppressed.
+  - Direct isolated runner on `Money_Tracker_API_24` (API 24): **65/65 passed** in 48.492 s.
+  - Direct isolated runner on `Medium_Phone_API_37.0` (API 37): **65/65 passed** in 148.57 s.
+  - Total executed passing test cases across the final JVM and two device runs: **313**.
+- [x] The regular app (`com.yatha.moneytracker`) and its database were never installed, opened, migrated, cleared or uninstalled. Only `com.yatha.moneytracker.isolated` and its test APK were used.
+- [ ] Manual acceptance remains: maximum system font/display size in portrait and landscape, physical TalkBack speech/order, themes, force-stop/device-restart persistence and final developer sign-off.
+- [ ] No screenshots were captured during automated verification.
+- [ ] Not committed, pushed or merged; awaiting developer acceptance and approval.
+
+## 2026-12-18 — Expense-management manual acceptance and finalization
+- [x] Developer reported manual acceptance on **`Money_Tracker_API_24`**, Android 7.0 / API 24.
+- [x] Reported **Pass**: adding ₹100 and ₹49.50; whole-rupee and decimal formatting; editing; cancelling an edit; cancelling and confirming deletion; persistence after reopening; screen rotation.
+- [ ] Not tested: light/dark themes, large-font readability and physical TalkBack accessibility. These remain explicitly unconfirmed and are not recorded as passing.
+- [x] No material failure or release-blocking defect was reported in the performed checks.
+- [x] Final non-device verification: `gradlew.bat assembleDebug testDebugUnitTest lintDebug --rerun-tasks --console=plain` — **BUILD SUCCESSFUL in 1m 59s**; JVM **183/183 passed**, 0 failed/errors/skipped; lint **0 errors, 10 warnings** (7 `GradleDependency`, 2 `NewerVersionAvailable`, 1 `ObsoleteLintCustomCheck`).
+- [x] Repository audit: schema versions 1 and 2 are present; no mutation markers, secret patterns, build outputs or machine-specific files are included; `git diff --check` is clean apart from Git's informational LF→CRLF notices.
+- [x] Developer authorized finalization through the phase handoff after providing these results. Commit and push results are reported in the handoff after they complete.

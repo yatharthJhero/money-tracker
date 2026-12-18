@@ -72,7 +72,7 @@
 **Revisit if:** Users ask for cloud backup and explicitly opt in.
 
 ## D-008 — Manual entries store a calendar date as 12:00 local time
-**Status:** Accepted (implemented 2026-11-28)  
+**Status:** Superseded by D-015 (2026-11-28). Kept as the record of how schema-version-1 rows were written; their `transaction_date` values are preserved unchanged.
 **Decision:**
 - The add-expense form asks for a date, not a time; it defaults to today and allows today or earlier.
 - The date is stored in the existing `transaction_date` column (epoch milliseconds) as **12:00 noon in the device's time zone** on that date.
@@ -91,6 +91,8 @@
 
 **Revisit if:** users need a time of day, or the project adopts desugaring / raises minSdk to 26.
 
+**Known limitation (investigated 2026-11-28):** noon protects against daylight saving within one zone. However, the stored value is still an instant that is read in the device's *current* zone. After the phone moves 12 or more hours away (e.g. India → US West Coast, 13.5 h), every expense shows one day off. Findings: `docs/TRANSACTION_DATES.md`. Fixed by D-015.
+
 ## D-009 — Amount input: strict format, exact conversion, ₹99,99,99,999.99 maximum
 **Status:** Accepted (implemented 2026-11-28)  
 **Decision:**
@@ -103,6 +105,8 @@
 - Float and Double cannot represent most decimal amounts exactly. For example, `0.29 * 100` is `28.999999999999996` as a Double.
 - Accepting `1,000` or `10,5` risks silently misreading the amount, because a comma is a thousands separator in India but a decimal separator elsewhere.
 - The cap is far below `Long.MAX_VALUE`, so summing tens of millions of maximum-size expenses for totals cannot overflow a `Long`. SQLite's `SUM` raises an error on integer overflow.
+
+**Reconfirmed 2026-11-28:** the developer decided to keep this maximum after the technical review (`TECHNICAL_REVIEW.md` §1).
 
 **Revisit if:** users need larger amounts or grouping commas in input.
 
@@ -134,3 +138,200 @@
 - Gradle still resolves coroutines 1.9.0 for the tests, matching the app.
 
 **Cost:** ₹0 (Apache 2.0).
+
+## D-012 — Edit as a full-screen state and delete via a confirmation dialog, without a Navigation library
+**Status:** Accepted (implemented 2026-11-28 on `feature/expense-management`; approved by the developer 2026-11-28)
+**Decision:**
+- **Edit** is a separate full-screen form (`EditExpenseScreen`) shown by `ExpenseRoute` whenever `ExpenseViewModel.editState` is non-null. System Back is mapped to Cancel with `BackHandler`, which comes from `activity-compose` and is already a dependency.
+- **Delete** asks for confirmation in a Material 3 `AlertDialog`. The dialog shows the amount, category, date and description.
+- The add form, the edit form and the pending delete are separate pieces of state in the same `ExpenseViewModel`. Opening, saving or cancelling an edit therefore never changes an unfinished new expense.
+- Feedback from all three flows goes through one `message` flow and one snackbar (`ExpenseMessage`). This replaces the earlier `ExpenseFormState.message`.
+- Saving an edit keeps `id` and `createdAt` and calls `updateExpense`, never `addExpense`. If the date is unchanged, the original `transactionDate` instant is kept. A changed date is stored at 12:00 local time (D-008). *(Updated by D-015: the date is now an epoch day; an unchanged date keeps the stored timestamp, a changed one sets it to 12:00 UTC.)*
+- The row actions are text buttons labelled "Edit" and "Delete". Screen-reader labels name the expense ("Edit expense: ₹125.50, Food, 28 Nov 2026").
+
+**Reasons:**
+- D-010 said to revisit navigation "if a second screen (e.g. edit expense) makes navigation worthwhile". With only one extra screen that needs no deep links or back stack, one `if` in the route is simpler than adding `navigation-compose`. It also needs no new dependency and no route or argument plumbing.
+- Keeping the original instant when the date is unchanged protects future imported transactions, which have a real time of day, from being moved to noon by an unrelated edit.
+- Text buttons avoid depending on `material-icons`, and plain words are clearer than icons for first-time users.
+
+**Trade-offs:**
+- The ViewModel now holds add, edit and delete logic (about 300 lines). If it grows much further, split edit into its own ViewModel.
+- Edit state survives rotation but not process death (no `SavedStateHandle` yet). The same is true of the add form.
+- There is no undo after a delete; the confirmation dialog is the safeguard.
+
+**Revisit if:** a third screen appears (e.g. category totals or settings), deep links are needed, or users ask for undo.
+
+## D-013 — Display whole-rupee amounts without decimals
+**Status:** Accepted (requested by the developer 2026-11-28; implemented on `feature/expense-management`)
+**Decision:** `MoneyFormatter.format` hides the decimal part only when the amount is an exact whole rupee. Otherwise it always shows both paise digits.
+- `10000` → `₹100`; `10000000` → `₹1,00,000`.
+- `4950` → `₹49.50`; `1` → `₹0.01`; `10` → `₹0.10`.
+
+The rule applies everywhere amounts are shown: transaction rows, the delete dialog and screen-reader labels. All of them call `MoneyFormatter.format`.
+
+Unchanged:
+- Input still accepts up to 2 decimal places (D-009).
+- Amounts are still stored as `Long` paise.
+- The edit field gets plain digits from `MoneyFormatter.formatForInput` (`100`, `49.50`, `100000`): no symbol and no grouping, which the parser would reject.
+
+**Why it is safe:** only integer arithmetic is used; nothing is rounded or truncated. Tests check, for every amount from 1 to 20,000 paise plus the boundaries up to ₹99,99,99,999.99, that:
+- the displayed text, without `₹` and commas, parses back to exactly the same paise;
+- the edit text round-trips the same way.
+
+**Note:** other currency codes follow the same rule (`EUR 1,000,000`). The app does not create non-INR expenses yet.
+
+## D-014 — Instrumented tests run against a separate application ID
+**Status:** Accepted (the developer asked on 2026-11-28 for a separate test application ID or another safe method; implemented on `feature/expense-management`)
+**Problem:** Gradle's `connected…AndroidTest` installs the app under test and **uninstalls it afterwards**. With the debug build as the test target, that deleted the real `com.yatha.moneytracker` app and every expense stored in it on the emulator. This happened on 2026-11-28.
+**Decision:**
+- A build type `isolated` (`initWith(debug)`, `applicationIdSuffix = ".isolated"`) is the instrumented-test target (`testBuildType = "isolated"`).
+- Tests install and uninstall only `com.yatha.moneytracker.isolated` and `com.yatha.moneytracker.isolated.test`.
+- Its launcher name is "Money Tracker (test)" (`app/src/isolated/res/values/strings.xml`).
+- Command: `gradlew.bat connectedIsolatedAndroidTest`. The old `connectedDebugAndroidTest` task no longer exists.
+- `ExampleInstrumentedTest` now asserts the package is `com.yatha.moneytracker.isolated`. If the test target is ever switched back to the real app, the suite fails instead of silently endangering data.
+- `ui-test-manifest` is also added to `isolatedImplementation`. It is the same artifact as `debugImplementation`; nothing new is downloaded.
+- `android.onlyEnableUnitTestForTheTestedBuildType=false` in `gradle.properties` keeps the JVM unit tests on the debug variant. Without it, AGP 9 would create unit tests only for `isolated`, which would break `testDebugUnitTest` and Android Studio's default variant.
+
+**Also:** all instrumented tests use in-memory Room databases and never open `money_tracker.db`.
+**Cost:** ₹0. No new dependency.
+**Revisit if:** AGP removes `android.onlyEnableUnitTestForTheTestedBuildType`, or a dedicated test emulator is preferred.
+
+## D-015 — Store the transaction date as an epoch day (calendar date)
+**Status:** Accepted by the developer (2026-11-28): the epoch-day architecture, keeping the legacy `transaction_date` column, the edit date rule and the removal of `room-testing`. Implemented and verified on `feature/expense-management`; finalized for commit on 2026-12-18. Policy for legacy dates that cannot be recovered: D-016.
+**Problem:** D-008 stored an instant (local noon), and every read depended on the device's current zone. Moves of 12 h or more showed the wrong date, and sorting by instant could disagree with calendar order. Evidence: `docs/TRANSACTION_DATES.md` and `TransactionDateTimeZoneTest`.
+
+**Decision (as implemented):**
+- **Schema version 2** adds `transaction_epoch_day INTEGER NOT NULL DEFAULT 0` (days since 1970-01-01) and the index `index_expenses_transaction_epoch_day_id` on (`transaction_epoch_day`, `id`). The epoch day is the source of truth for the date.
+- `transaction_date` is kept, and every existing value is preserved. New manual entries write 12:00 UTC on the chosen date there. Future imports can store a real time.
+- Display, editing, sorting and validation use the calendar date. "Today" stays the device's local date.
+- `CalendarDate` does all conversions with integer arithmetic. It is checked against `java.time` for every date in years 1–9999 in JVM tests, and works on minSdk 24 without desugaring.
+- Date-picker values (UTC milliseconds) are read only as UTC dates.
+- **Edit rule (new):** when editing, the latest allowed date is the later of today and the expense's own date. Without it, an expense dated today in India could not be edited after flying west, because there it would be "in the future".
+- **Migration** `MIGRATION_1_2`:
+  - One transaction: `ALTER TABLE … ADD COLUMN`, then `UPDATE … SET transaction_epoch_day = floorDiv(transaction_date, 86 400 000)`, then `CREATE INDEX`.
+  - No destructive fallback. No column is dropped or rewritten.
+  - Registered in `MoneyTrackerDatabase.create`, the one function the app uses to open its database.
+
+**Migration assumption:** every version-1 value is 12:00 on the chosen date in the phone's zone at the time of saving, at an offset between −12:00 and +14:00. Tzdata 2025.3 confirms every zone's offset at local noon since 1900 lies in that range.
+
+**Correction (2026-11-28):** an earlier version of this entry said rows that could be ambiguous are "detectable beforehand". That overstated it:
+- What can be identified is a window of stored values, UTC time of day 22:00–23:59 or exactly 00:00. It contains every row the conversion might get wrong.
+- The same window also contains rows the conversion gets right (Hawaii, American Samoa, Fiji).
+- Different dates entered in different zones produce *identical* stored values (28 Nov in Auckland = 27 Nov in Pago Pago). So legacy expenses entered above UTC+12 **cannot be individually detected**, and their original date **cannot be determined** from the database.
+
+**What the conversion gets right and wrong:**
+- **Exact** for every entry made above −12:00 and up to +12:00, which includes every entry made in India.
+- **One day early** for entries made above +12:00: New Zealand summer time, Chatham, Tonga, Samoa, Tokelau, Kiribati Line/Phoenix Islands.
+- **One day late** for entries made at exactly −12:00 (uninhabited; historically Kwajalein until 1993, Kanton until 1979).
+
+**Testing note: `room-testing` not used** (removal accepted by the developer 2026-11-28). It was approved and tried, but its `MigrationTestHelper` crashes in this project with `AbstractMethodError`:
+- Its schema reader needs `kotlinx-serialization` 1.8, while the app ships 1.7.3 (through Lifecycle 2.9.4).
+- Instrumented tests run in the app's process, so the test APK must use the app's version.
+- Using it would need an app dependency upgrade, which is out of scope ("no unrelated dependency upgrades").
+
+The dependency was therefore removed again. Instead, `MigrationTest` builds a version-1 file from the committed `1.json` and opens it through `MoneyTrackerDatabase.create`. Room validates the migrated schema against the entities on open, and the test also compares it with a fresh install.
+
+**Revisit if:** `room-testing` becomes usable, i.e. the app's `kotlinx-serialization` reaches 1.8+ through a normal upgrade. Also revisit if real-time imports arrive (they may need the `transaction_date` instant).
+
+## D-016 — Policy for legacy dates the migration cannot recover
+**Status:** Accepted by the developer (2026-11-28): **option A** is the default policy for this early-stage app, with its limitations documented here and in `docs/TRANSACTION_DATES.md` §6 and §9. So far it has been applied only to synthetic data in the isolated test app. Upgrading any existing regular installation still needs separate approval.
+**Question:** what should `MIGRATION_1_2` do with version-1 rows whose stored value is in the uncertain window (UTC 22:00–23:59, or exactly 00:00)? Each such row has two candidate dates on consecutive days, and nothing in the row says which is right. `created_at` cannot settle it, because version 1 let edits move a date without changing `created_at`.
+
+**Options:**
+
+| Option | Window rows get | Right when | Wrong when |
+|---|---|---|---|
+| **A (implemented)**: UTC date of the stored value, for every row | The earlier candidate | Entered at −10:00 to −11:59 (Hawaii, French Polynesia, Cook Islands, American Samoa, Niue) | Entered above +12:00 (NZ summer, Chatham, Tonga, Samoa, Kiribati): one day early |
+| B: keep the date the phone shows just before upgrading | The date in the device's zone at upgrade time | The phone is now less than 12 h from where the row was entered; no window row changes visibly | The phone has since moved 12 h or more (e.g. entered in Hawaii, upgraded in India) |
+| C: A or B, plus mark window rows for the user to confirm | As A or B | — | Needs new UI; more work |
+
+**Decision:** option A.
+- The app is unreleased, so version-1 data exists only on the developer's own devices.
+- Entries made in India are never in the window.
+- **Limitations accepted:**
+  - Window rows entered above UTC+12 get a date one day early; rows entered at exactly UTC−12 get one a day late.
+  - Such rows cannot be told apart from correctly converted ones, so nobody can claim that every legacy date was recovered.
+- Before upgrading a device whose data matters, run the read-only count in `docs/TRANSACTION_DATES.md` §7. That section explains what the count can and cannot establish.
+- Because `transaction_date` is never changed by the migration, window rows can still be listed and corrected by hand after upgrading.
+
+## D-017 — Align Core KTX, Activity Compose and Lifecycle with the versions already shipped
+**Status:** Approved by the developer and implemented (2026-11-28). Verified and finalized for commit on 2026-12-18.
+**Decision:**
+- In `gradle/libs.versions.toml`:
+  - `coreKtx` 1.10.1 → **1.16.0**
+  - `activityCompose` 1.8.0 → **1.8.2**
+  - `lifecycleRuntimeKtx` 2.6.1 → **2.9.4**
+- These are the versions Gradle already resolved for the app at runtime, raised by the Compose BOM's libraries (`TECHNICAL_REVIEW.md` §2).
+- `lifecycle-viewmodel-savedstate` is now declared explicitly, at the same Lifecycle version, because the app uses `SavedStateHandle` directly (D-018). It was already shipped through `androidx.activity:activity` and Lifecycle's atomic group.
+
+**Verification:** every one of the 174 `:app` configurations was resolved before and after the change, and the results compared.
+- **0 of 7 runtime classpaths changed.** The app, test and unit-test APKs get exactly the same library versions as before.
+- All 7 compile classpaths rose to the runtime versions. `core-viewtree` 1.0.0 and `lifecycle-viewmodel-savedstate-android` 2.9.4 became visible at compile time; both were already shipped at those versions.
+
+**Not done:** lint's suggestions (Core KTX 1.19.1, Activity 1.13.0, Lifecycle 2.11.1, Compose BOM 2026.11.01). Those would be upgrades, not an alignment, and need their own decision.
+
+**Reasons:**
+- The catalog no longer misstates what the app uses.
+- The new code relies on Lifecycle 2.7+ APIs (`LifecycleEventEffect`, D-019) and `createSavedStateHandle` (D-018). Without the alignment it would compile only because the Compose BOM happens to raise Lifecycle.
+
+**Revisit when:** the Compose BOM is upgraded. Keep these versions at or above what the BOM brings in.
+
+## D-018 — Keep unsaved form input across process death with SavedStateHandle
+**Status:** Approved by the developer and implemented (2026-11-28). Verified and finalized for commit on 2026-12-18.
+**Decision:**
+- `ExpenseViewModel` receives a `SavedStateHandle`. The factory passes `createSavedStateHandle()`, the activity's saved instance state.
+- After every change, `ExpenseSavedState` copies the form state into the handle, and `init` restores it.
+- **Only `String`, `Long`, `Boolean` and `null` values are stored**: never an `Expense`, a database object or the repository. Text longer than 1,000 characters is stored cut to that length. Valid input is far shorter, and the cut keeps the saved state below Android's size limit.
+- **Add form:** amount text, category, description, date, and whether the user chose the date (D-019). A date that was only the default is not restored; the form uses the new today instead.
+- **Edit screen:** the expense as it was loaded, plus the edit fields. It comes back at once.
+  - It is then checked against the database.
+  - If the expense has been deleted, the screen closes with "That expense no longer exists".
+  - Otherwise the stored row becomes the original, and the user's changes are kept.
+- **Not stored:** validation errors, `isSaving`, messages, the delete confirmation, and a running delete.
+- **Nothing is replayed.** No save, update or delete runs by itself after a restore.
+- **Duplicate prevention:** while a new expense is being saved, the `createdAt` of that save is stored as well. After process death, a read-only query (`ExpenseDao.existsWithCreatedAt`) checks whether the insert had committed.
+  - If it had, the form is cleared and "Expense saved" is shown, so the same expense cannot be saved twice.
+  - If it had not, or the check fails, the input is given back and the user decides.
+  - The form is disabled for the moment the check takes.
+- **Clearing:** the saved add form is cleared after a successful save, and the saved edit after Save, Cancel or "not found".
+
+**Rejected alternatives:**
+- Moving the state into composables with `rememberSaveable`: a larger restructuring of the screens.
+- Draft rows in Room or DataStore: heavier, and they would write unfinished financial input to disk.
+
+**Remaining limitations:**
+- Saved state lasts only while Android keeps the app's task. It is gone if the user swipes the app away from Recents or force-stops it. It is not designed to survive a device restart. It is not a draft feature.
+- An *edit* save that commits just before process death brings the edit screen back with those changes. They are already saved: Save writes the same values again, and Cancel leaves them saved. Nothing is duplicated or lost, but the screen may surprise the user.
+- The interrupted-save check identifies the save by its `createdAt` millisecond. Two saves in the same millisecond are impossible from the UI, because a running save blocks the next.
+- If that check itself fails (the database cannot be read), the input is given back. A save then could duplicate an expense that had in fact committed. This only happens while the database is failing.
+- The saved values stay on the device, in the system's saved state for the task. They are not part of the database or of backups.
+
+**Tested:**
+- JVM tests simulate process death with a copy of the handle.
+- An instrumented test discards the real `MainActivity`'s ViewModel and recreates the activity.
+- On the API 37 emulator, the isolated app was killed for real with `am kill`.
+- The complete isolated instrumentation suite is verified on API 24 and API 37, including real activity recreation for process-death recovery.
+
+## D-019 — Refresh the add form's default date when the app resumes
+**Status:** Approved by the developer and implemented (2026-11-28). Verified and finalized for commit on 2026-12-18.
+**Decision:**
+- `ExpenseFormState.dateChosen`:
+  - It becomes `true` when the user picks a date, even today's.
+  - It is cleared when the form resets after a save.
+  - The edit form never uses it.
+- `ExpenseViewModel.refreshToday()` re-reads today with the injected clock and time zone and publishes it as `today`. It moves the add form's date to the new today only if:
+  - the user has not chosen a date, and
+  - no save is running.
+
+  It never changes the edit form: that date belongs to the expense.
+- `refreshToday()` is called:
+  - from `ExpenseRoute` on every resume, with `LifecycleEventEffect(ON_RESUME)` (needs Lifecycle 2.7+, D-017);
+  - when the date picker opens. Otherwise, after midnight in the foreground, the picker would refuse the new day while saving accepts it.
+- The picker's latest date is `latestAllowedDate(today, existingDate)`. Validation uses the same function, and the picker no longer reads the system clock itself.
+- Each save also re-reads today, for validation, and publishes it.
+- **No timer at midnight:** the date never changes while the user is looking at it.
+
+**Limitations:**
+- Suppose the app stays in the foreground past midnight and the user neither leaves it nor opens the picker. The form still shows the previous day, and saving stores that shown date (unchanged behaviour).
+- A time-zone change while the app is in the foreground is picked up at the next resume, picker opening or save.
+- A chosen date that becomes "in the future" after a move west is kept. Saving then reports it, and the user picks again.

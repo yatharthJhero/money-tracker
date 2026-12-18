@@ -27,6 +27,7 @@ import com.yatha.moneytracker.domain.model.Expense
 import com.yatha.moneytracker.domain.model.ExpenseCategory
 import com.yatha.moneytracker.domain.money.AmountError
 import com.yatha.moneytracker.domain.time.CalendarDate
+import com.yatha.moneytracker.domain.time.CalendarDateFormatter
 import com.yatha.moneytracker.ui.theme.MoneyTrackerTheme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -35,8 +36,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.text.DateFormat
-import java.util.Date
 import java.util.TimeZone
 
 @RunWith(AndroidJUnit4::class)
@@ -67,12 +66,14 @@ class ExpenseScreenTest {
                 ExpenseScreen(
                     form = form,
                     list = list,
+                    today = today,
                     onAmountChange = {},
                     onCategorySelect = {},
                     onDescriptionChange = {},
                     onDateSelect = {},
                     onSave = onSave,
-                    onMessageShown = {},
+                    onEdit = {},
+                    onDelete = {},
                 )
             }
         }
@@ -106,24 +107,30 @@ class ExpenseScreenTest {
 
     @Test
     fun savedExpense_showsAmountCategoryDescriptionAndDate() {
-        val transactionDate = today.toLocalNoonMillis(TimeZone.getDefault())
+        val createdAt = System.currentTimeMillis()
         val expense = Expense(
             id = 7,
             amount = 1_23_456_78L,
             category = ExpenseCategory.HEALTH,
             description = "Pharmacy",
-            transactionDate = transactionDate,
-            createdAt = transactionDate,
+            transactionDate = today,
+            createdAt = createdAt,
         )
         showScreen(list = ExpenseListState.Loaded(listOf(expense)))
 
         composeRule.onNodeWithTag(ExpenseScreenTags.LIST).performScrollToNode(hasText("₹1,23,456.78"))
         composeRule.onNodeWithText("₹1,23,456.78").assertIsDisplayed()
         composeRule.onNodeWithText("Pharmacy").assertIsDisplayed()
-        composeRule.onNodeWithText(DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(transactionDate)))
+        composeRule.onNodeWithText(
+            text(
+                R.string.transaction_metadata,
+                text(R.string.category_health),
+                CalendarDateFormatter.format(today),
+            ),
+        )
             .assertIsDisplayed()
-        // "Health" appears twice: as a category chip in the form and on the transaction row.
-        assertEquals(2, composeRule.onAllNodesWithText(text(R.string.category_health)).fetchSemanticsNodes().size)
+        // The chip keeps the standalone label; the row combines category and date as metadata.
+        assertEquals(1, composeRule.onAllNodesWithText(text(R.string.category_health)).fetchSemanticsNodes().size)
     }
 
     @Test

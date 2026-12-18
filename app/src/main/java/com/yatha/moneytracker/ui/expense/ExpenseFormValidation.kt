@@ -22,22 +22,33 @@ sealed interface ExpenseFormValidation {
 }
 
 /**
+ * The latest date a form may hold: [today], or, when editing, the later of today and the
+ * expense's own date ([existingDate]).
+ *
+ * Both the date picker and [ExpenseViewModel]'s validation use this, so the picker never offers a
+ * date that saving would reject. The existing date stays allowed so that an expense dated today
+ * can still be edited after the phone moves to a time zone where today is the day before.
+ */
+fun latestAllowedDate(today: CalendarDate, existingDate: CalendarDate?): CalendarDate =
+    if (existingDate != null && existingDate > today) existingDate else today
+
+/**
  * Checks every field of [form] at once, so the user sees all problems together.
  *
  * Rules:
  * - Amount: see [RupeeAmountParser].
  * - Category: required.
  * - Description: optional; trimmed; at most [MAX_DESCRIPTION_LENGTH] characters.
- * - Date: today or earlier ([today] is the current date in the device's time zone).
+ * - Date: [latestDate] or earlier; see [latestAllowedDate].
  */
-fun validateExpenseForm(form: ExpenseFormState, today: CalendarDate): ExpenseFormValidation {
+fun validateExpenseForm(form: ExpenseFormState, latestDate: CalendarDate): ExpenseFormValidation {
     val amountResult = RupeeAmountParser.parse(form.amountText)
     val description = form.description.trim()
 
     val errors = ExpenseFormErrors(
         amount = (amountResult as? AmountParseResult.Invalid)?.error,
         categoryMissing = form.category == null,
-        dateInFuture = form.date > today,
+        dateInFuture = form.date > latestDate,
         descriptionTooLong = description.length > MAX_DESCRIPTION_LENGTH,
     )
     if (errors.hasAny) return ExpenseFormValidation.Invalid(errors)

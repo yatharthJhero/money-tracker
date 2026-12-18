@@ -10,8 +10,8 @@
 ## Flow
 
 ```text
-ExpenseScreen (Compose, stateless)
-   ▲ state (StateFlow)          │ events (onAmountChange, saveExpense, …)
+ExpenseRoute ── shows ExpenseScreen or EditExpenseScreen, plus DeleteExpenseDialog
+   ▲ state (StateFlow)          │ events (saveExpense, startEdit, saveEdit, confirmDelete, …)
    │                            ▼
 ExpenseViewModel ── validates with validateExpenseForm / RupeeAmountParser
    │ suspend + Flow
@@ -23,7 +23,7 @@ ExpenseDao (Room) ── SQLite file money_tracker.db (app-private storage)
 
 Money calculations, parsing, validation and date conversion are plain Kotlin functions that are unit-tested without Android.
 
-**Implemented so far:** one screen that adds expenses and lists them, backed by Room. Editing, deleting and category totals are not built yet.
+**Implemented so far:** add an expense, list expenses, edit an expense, and delete an expense (with confirmation), all backed by Room. Category totals are not built yet.
 
 ## Package layout
 
@@ -38,7 +38,9 @@ com.yatha.moneytracker
 │   ├── local/          Room: ExpenseEntity, ExpenseDao, MoneyTrackerDatabase, ExpenseMapper
 │   └── repository/     ExpenseRepository: the only data API the UI layer calls
 └── ui/
-    ├── expense/        ExpenseViewModel, ExpenseUiState, ExpenseFormValidation, ExpenseScreen
+    ├── expense/        ExpenseViewModel, ExpenseUiState, ExpenseFormValidation,
+    │                   ExpenseScreen (route + main screen), ExpenseForm (shared form fields),
+    │                   EditExpenseScreen, DeleteExpenseDialog
     └── theme/          Compose theme (template)
 ```
 
@@ -49,18 +51,54 @@ Rules:
 
 ## UI layer (`ui/expense`)
 
-- **`ExpenseViewModel`** exposes two `StateFlow`s:
-  - `formState: StateFlow<ExpenseFormState>`: what the user typed, validation errors, `isSaving`, and a one-off `message` (SAVED / SAVE_FAILED). It is a plain `MutableStateFlow`, updated synchronously, which keeps text fields responsive.
-  - `listState: StateFlow<ExpenseListState>`: `Loading`, `Loaded(expenses)` or `Error`, built from `repository.observeExpenses()` with `stateIn(viewModelScope, WhileSubscribed(5 s))`. It updates automatically after every database change.
-- **Saving** (`saveExpense()`):
+- **`ExpenseViewModel`** exposes five `StateFlow`s. Each piece of state is separate, so editing never touches the unfinished add form:
+  - `formState: StateFlow<ExpenseFormState>`: the add form. It holds what the user typed, validation errors and `isSaving`. It is a plain `MutableStateFlow`, updated synchronously, which keeps text fields responsive.
+  - `editState: StateFlow<EditExpenseState?>`: the expense being edited (`original`) and its own `ExpenseFormState`. `null` means the main screen is shown.
+  - `deleteState: StateFlow<DeleteExpenseState?>`: the expense awaiting delete confirmation, plus `isDeleting`.
+  - `message: StateFlow<ExpenseMessage?>`: one-off feedback shown in a snackbar, then cleared with `onMessageShown()`. Values: `EXPENSE_SAVED`, `SAVE_FAILED`, `CHANGES_SAVED`, `UPDATE_FAILED`, `EXPENSE_DELETED`, `DELETE_FAILED`, `EXPENSE_NOT_FOUND`.
+  - `listState: StateFlow<ExpenseListState>`: `Loading`, `Loaded(expenses)` or `Error`, built from `repository.observeExpenses()` with `stateIn(viewModelScope, WhileSubscribed(5 s))`. It updates automatically after every database change, including edits and deletes.
+- **Adding** (`saveExpense()`):
   1. If a save is already running, do nothing. This prevents duplicates, and the Save button is also disabled.
   2. Validate all fields at once (`validateExpenseForm`). If anything is invalid, show the errors and stop.
-  3. Set `isSaving = true` synchronously, then save in `viewModelScope`. The expense is built with `id = 0` (Room generates the id), currency `INR`, the trimmed description, `transactionDate = date at 12:00 local time` (D-008) and `createdAt = now`.
-  4. On success, reset the form (date = today) and report SAVED.
-  5. On failure, keep every field as typed, set `isSaving = false`, and report SAVE_FAILED. Errors are deliberately not logged, to avoid writing financial details to logs.
-- **`ExpenseScreen`** is stateless: it receives state and lambdas, which makes it easy to preview and test. `ExpenseRoute` connects it to the ViewModel with `collectAsStateWithLifecycle`. One `LazyColumn` holds the form and then the transactions (stable item keys: expense `id`). Feedback appears in a snackbar. The date picker only allows today or earlier.
-- **Form rules:** amount required (see below); category required; description optional, trimmed, ≤ 200 characters; date ≤ today.
-- **Not yet handled:** typed form input is kept across rotation (the ViewModel survives) but not across process death. There is no `SavedStateHandle` yet.
+  3. Set `isSaving = true` synchronously, then save in `viewModelScope`. The expense is built with `id = 0` (Room generates the id), currency `INR`, the trimmed description, the chosen calendar date (`transactionDate`, stored as an epoch day; D-015) and `createdAt = now`.
+  4. On success, reset the form (date = today) and report `EXPENSE_SAVED`.
+  5. On failure, keep every field as typed, set `isSaving = false`, and report `SAVE_FAILED`. Errors are deliberately not logged, to avoid writing financial details to logs.
+- **Editing** (`startEdit(expense)` → `onEdit…Change` → `saveEdit()` / `cancelEdit()`; D-012):
+  - `startEdit` fills the edit form from the stored values. The amount is shown as plain input text (`MoneyFormatter.formatForInput`: `12550` → `125.50`, `10000` → `100`), and the date is the transaction's calendar date. It is ignored if an edit is already open.
+  - `saveEdit` uses the same `validateExpenseForm` rules and the same duplicate-submission guard (`isSaving`) as adding. It then calls `repository.updateExpense(original.copy(...))`, so the `id` and `createdAt` are kept and no new row is inserted.
+  - The date is changed with `Expense.withTransactionDate`. An unchanged date keeps the stored `transactionTimestamp` exactly (including a migrated version-1 value); a new date also sets it to 12:00 UTC on that date. The list re-sorts by itself, because Room's query orders by `transaction_epoch_day DESC, id DESC`.
+  - The latest allowed date is the later of today and the expense's own date. An expense dated "today" in India therefore stays editable after the phone moves to a zone where it is still the day before; a newly chosen date still cannot be in the future.
+  - Outcomes:
+    - Success: close the editor and report `CHANGES_SAVED`.
+    - No such row (deleted meanwhile): close the editor and report `EXPENSE_NOT_FOUND`; nothing is inserted.
+    - Exception: keep the editor open with the user's changes and report `UPDATE_FAILED`.
+  - `cancelEdit` (Cancel button or system Back) discards the changes. It is ignored while saving.
+- **Deleting** (`requestDelete(expense)` → `confirmDelete()` / `cancelDelete()`):
+  - Nothing is deleted until the user confirms in the dialog.
+  - `confirmDelete` sets `isDeleting = true` synchronously, so repeated taps, Cancel and Back are ignored while it runs. It then calls `repository.deleteExpense(id)`, which deletes that one row by primary key.
+  - The dialog then closes and the ViewModel reports `EXPENSE_DELETED`, `EXPENSE_NOT_FOUND` or `DELETE_FAILED`.
+- **Screens:** all composables are stateless (state in, lambdas out), which makes them easy to preview and test.
+  - `ExpenseRoute` collects the flows with `collectAsStateWithLifecycle` and shows either `ExpenseScreen` or `EditExpenseScreen`. It also shows `DeleteExpenseDialog` when a delete is pending.
+  - The snackbar host state and the list's `LazyListState` are hoisted into the route. Feedback therefore survives the screen switch, and the list keeps its scroll position while editing.
+  - `ExpenseScreen`: one `LazyColumn` holds the add form and then the transactions (stable item keys: expense `id`). Each row places category and date together above the amount, gives the amount the full width on one non-wrapping line, and shows the full description below it. Each row has **Edit** and **Delete** text buttons whose screen-reader labels name the amount, category and date.
+  - `ExpenseFormFields`: category chips form one labelled selectable group and expose radio-button semantics; category/date errors are polite accessibility live regions. Description input can grow to three lines.
+  - `EditExpenseScreen` reuses the same form fields (`ExpenseFormFields`), with Cancel and Save changes buttons. Add, transaction, edit and delete titles are accessibility headings.
+  - `DeleteExpenseDialog` keeps its details in a vertical scroll container, so the warning and 48 dp action buttons remain reachable with large text.
+  - The date picker only allows today or earlier (when editing, also the expense's own date). The limit comes from `latestAllowedDate`, the same function validation uses, with the ViewModel's `today`. Picker values are UTC dates and are only read as such (`CalendarDate.ofUtcMillis`, `NotAfter`), so the device's time zone cannot shift the chosen day.
+- **Form rules (add and edit):** amount required (see below); category required; description optional, trimmed, ≤ 200 characters; date ≤ today (when editing: ≤ the later of today and the expense's current date).
+- **Process death (D-018):** typed input survives rotation, because the ViewModel survives. It also survives Android stopping the process in the background.
+  - After every change, `ExpenseSavedState` copies the add form and any open edit screen into the ViewModel's `SavedStateHandle`, as plain `String`/`Long`/`Boolean` values. `init` restores them.
+  - Nothing is saved, updated or deleted automatically after a restore, and the delete confirmation is never restored.
+  - A restored edit screen is checked against the database. If the expense is gone, it closes with `EXPENSE_NOT_FOUND`.
+  - A new-expense save that was running when the process died is checked with a read-only query (`ExpenseDao.existsWithCreatedAt`). If it had committed, the form is cleared rather than offered again, so it cannot be saved twice.
+- **Today's date (D-019):** `ExpenseViewModel.today` is re-read on every resume (`LifecycleEventEffect` in `ExpenseRoute`), when the date picker opens, and on every save.
+  - The add form's default date follows it unless the user chose a date (`dateChosen`).
+  - The edit form's date is never changed.
+  - There is no midnight timer.
+- **Not yet handled:**
+  - Saved form state lasts only while Android keeps the app's task. Swiping the app away from Recents or force-stopping it discards it. Other edge cases are listed in D-018.
+  - Manual TalkBack and delete-dialog landscape checks are still pending (`TECHNICAL_REVIEW.md` §7).
+  - There is no undo after a delete.
 
 ## Money and dates
 
@@ -68,17 +106,20 @@ Rules:
   - Accepts ASCII digits with an optional `.` and at most 2 decimals; surrounding whitespace is ignored.
   - Converted exactly with `BigDecimal`, never `Float` or `Double`.
   - Rejected with a specific reason: empty, malformed (commas, signs, symbols, exponents, non-ASCII digits), negative, zero, more than 2 decimals, or above ₹99,99,99,999.99.
-- **Display** (`MoneyFormatter`): integer arithmetic only. INR is shown as `₹` with Indian grouping (`₹1,23,456.78`).
-- **Dates** (`CalendarDate`, D-008):
-  - The UI collects a calendar date, not a time.
-  - It is stored as **12:00 local time** on that date, in epoch milliseconds, in `transaction_date`.
+- **Display** (`MoneyFormatter.format`, D-013): integer arithmetic only. INR is shown as `₹` with Indian grouping (`₹1,23,456.78`). Whole rupees have no decimals (`₹100`, `₹1,00,000`); any other amount shows both paise digits (`₹49.50`, `₹0.01`). Nothing is rounded. This one function is used for rows, the delete dialog and screen-reader labels.
+- **Edit-field text** (`MoneyFormatter.formatForInput`): plain digits for the amount field when editing. No symbol or grouping, and no decimals for whole rupees (`10000` → `100`, `12550` → `125.50`). It always parses back to the same paise.
+- **Dates** (`CalendarDate`, D-015; details in `docs/TRANSACTION_DATES.md`):
+  - A transaction has a **calendar date** with no time and no time zone. It is stored as an **epoch day** (days since 1970-01-01) in `transaction_epoch_day`. Display, editing, sorting and validation all use it, so a time-zone change never moves an expense to another day.
+  - `CalendarDate` converts with plain integer arithmetic (proleptic Gregorian; years 1–9999). It rejects days that do not exist (30 Feb, 29 Feb outside leap years). No `java.time` and no desugaring, so it works on API 24.
+  - The **only** time-zone-dependent step is finding "today": `CalendarDate.of(now, device zone)`. It is used for the add form's default date and the "not in the future" rule.
+  - Display: `CalendarDateFormatter.format` formats the date's UTC midnight with a `DateFormat` set to UTC, in the device's locale.
+  - The date picker (Material 3) works in UTC milliseconds: `toUtcMidnightMillis` in, `CalendarDate.ofUtcMillis` (floor division) out.
+  - `transaction_date` still exists and keeps every version-1 value unchanged. New manual entries write 12:00 UTC on the chosen date there. It is not used for display or sorting.
   - `created_at` is the real moment of saving.
-  - "Today" and display formatting use the device's current time zone.
-  - Everything uses `java.util.GregorianCalendar` and `java.text.DateFormat`, which work on API 24 without desugaring.
 
 ## Persistence (Room over SQLite)
 
-Database file: `money_tracker.db` in app-private storage. Schema version: **1**.
+Database file: `money_tracker.db` in app-private storage. Schema version: **2** (version 1 → 2: `MIGRATION_1_2`, D-015).
 
 Table `expenses`:
 
@@ -89,14 +130,17 @@ Table `expenses`:
 | `currency_code` | TEXT NOT NULL | `String` | ISO 4217 code, stored for every row. |
 | `category` | TEXT NOT NULL | `String` | `ExpenseCategory` **name** (e.g. `FOOD`), never the ordinal. |
 | `description` | TEXT NOT NULL | `String` | Empty string when absent. |
-| `transaction_date` | INTEGER NOT NULL | `Long` | When the expense happened, epoch milliseconds (manual entries: 12:00 local time on the chosen date). |
+| `transaction_date` | INTEGER NOT NULL | `Long` (`transactionTimestamp`) | An instant on the transaction's date, epoch milliseconds. Version-1 rows keep their original value (12:00 in the phone's zone at the time). New manual entries: 12:00 UTC on the date. Not used for display or sorting. |
 | `created_at` | INTEGER NOT NULL | `Long` | When it was recorded in the app, epoch milliseconds. |
+| `transaction_epoch_day` | INTEGER NOT NULL DEFAULT 0 | `Long` (domain: `CalendarDate`) | **Version 2.** The transaction's calendar date as days since 1970-01-01; the source of truth for the date. The `DEFAULT 0` exists only because SQLite needs one to add a NOT NULL column; Room always writes the real value. |
+
+Index: `index_expenses_transaction_epoch_day_id` on (`transaction_epoch_day`, `id`), for the list order.
 
 Behaviour:
-- **Ordering:** `observeExpenses()` returns newest `transaction_date` first; ties are broken by `id` descending (most recently inserted first). Because `id` is unique, the order is deterministic.
+- **Ordering:** `observeExpenses()` returns the latest calendar date first (`transaction_epoch_day DESC`); ties are broken by `id` descending (most recently inserted first). Because `id` is unique, the order is deterministic, and it never depends on the time zone an expense was entered in.
 - **Insert:** `ExpenseRepository.addExpense` requires `id == 0` and returns the generated id. Inserting an existing id fails rather than overwriting.
-- **Update / delete:** these return `false` when no row has that id. Neither is used by the UI yet.
-- **Validation:** `Expense` rejects non-positive amounts on both write and read. An unknown stored category makes `toDomain()` throw rather than silently re-categorising data; the UI then shows "Couldn't load your expenses."
+- **Update / delete:** these return `false` when no row has that id. The UI uses them to edit and delete; the ViewModel reports a missing row as `EXPENSE_NOT_FOUND`. `update` replaces every column of the row with that `id`, so callers must pass the original `createdAt`.
+- **Validation:** `Expense` rejects non-positive amounts on both write and read. An unknown stored category, or an epoch day outside years 1–9999, makes `toDomain()` throw rather than silently changing data; the UI then shows "Couldn't load your expenses."
 - **Not validated yet:** currency codes are stored as given; they are not checked against ISO 4217.
 
 ### Schema changes and migrations
@@ -104,8 +148,9 @@ Behaviour:
 - Destructive migration is **not** enabled. If the version number increases without a migration, Room throws at startup instead of deleting user data.
 - To change the schema:
   1. Bump `version` in `MoneyTrackerDatabase`.
-  2. Add an `AutoMigration` or a manual `Migration`.
-  3. Add `androidx.room:room-testing` and a `MigrationTestHelper` test for that migration.
+  2. Add an `AutoMigration` or a manual `Migration`, and register it in `MoneyTrackerDatabase.create` (the one place the app opens the database).
+  3. Extend `MigrationTest`. It builds an old-version file from the committed schema JSON and opens it through `MoneyTrackerDatabase.create`. Room then checks the migrated schema against the entities and throws on any difference. (`MigrationTestHelper` from `room-testing` cannot run in this project yet; see D-015.)
+- **Migration 1 → 2** (`Migrations.kt`): adds `transaction_epoch_day`, fills it with `floorDiv(transaction_date, 86 400 000)` (the UTC date of the stored instant), and adds the index. One transaction; no existing value changes. Assumption and limitation: see D-015 and `docs/TRANSACTION_DATES.md` §6.
 - Renaming or removing an `ExpenseCategory` constant requires a migration that rewrites stored `category` values. It also needs a new label in `ExpenseCategory.labelRes()`; the compiler enforces that.
 
 ## Transaction data rules
@@ -117,12 +162,16 @@ Behaviour:
 
 ## Testing layout
 - `app/src/test/` (JVM, no device):
-  - The domain model, parser, formatter, `CalendarDate`, form validation and mapper.
-  - `ExpenseViewModel` with a `FakeExpenseDao` behind the real `ExpenseRepository`. The fake can delay or fail writes.
+  - The domain model, parser, formatters, `CalendarDate` (checked against `java.time` for every date from year 1 to 9999, and against the JDK calendar in every time zone), the date picker's selectable-dates rule, form validation and mapper.
+  - `TransactionDateTimeZoneTest`: how version-1 values behaved, and exactly which legacy values the migration's conversion can and cannot recover.
+  - `ExpenseViewModel` with a `FakeExpenseDao` behind the real `ExpenseRepository`. The fake can delay or fail inserts, updates and deletes (one-shot failures, gates for in-flight writes), and records every call.
   - `testing/MainDispatcherRule` swaps `Dispatchers.Main` for a test dispatcher (`kotlinx-coroutines-test`).
-- `app/src/androidTest/` (emulator or device):
+- `app/src/androidTest/` (emulator or device). These run against the **isolated** build type, application ID `com.yatha.moneytracker.isolated` (D-014). Gradle installs and uninstalls only that app, never the real `com.yatha.moneytracker`. Run them with `gradlew.bat connectedIsolatedAndroidTest`.
   - Room DAO and repository tests on `Room.inMemoryDatabaseBuilder`.
-  - Compose UI tests (`ExpenseScreenTest`), both of the stateless screen and of the real ViewModel with an in-memory database. They never touch real user data.
+  - `MigrationTest`: version 1 → 2 on a separate database file (`migration-test.db`) inside the isolated app, with synthetic legacy rows from many time zones. It asserts that the app is the isolated one before it runs.
+  - `TransactionDateScreenTest`: dates on screen and through the real date picker when the default time zone changes (only the test process's default; the emulator setting is not touched).
+  - Compose UI tests (`ExpenseScreenTest` for adding and listing, `ExpenseManagementScreenTest` for editing and deleting), both of the stateless screen and of the real ViewModel with an in-memory database. `AccessibilityAndResponsiveScreenTest` checks a 320 dp row at 100%, 150% and 200% font scale, the maximum amount, a 200-character description, headings, radio semantics, live errors, scrolling and 48 dp action targets. They never touch real user data.
+  - The complete isolated suite is verified on API 24 and API 37.
 
 ## Privacy
 - Collect the minimum data needed.

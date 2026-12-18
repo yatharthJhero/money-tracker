@@ -8,8 +8,21 @@
 - [x] Add expense form (amount in INR, category, optional description, date ≤ today; validation, saving and feedback states)
 - [x] Transaction list (newest first, reactive, empty state; survives app restart)
 - [ ] Category totals
+- [x] Time-zone-independent transaction dates: epoch day, database version 2 with a non-destructive migration (D-015; see `TRANSACTION_DATES.md`)
+- [x] Policy for version-1 dates the migration cannot recover (D-016: UTC date, limitations documented)
+- [ ] Upgrade the regular installation (separate approval; run the read-only count in `TRANSACTION_DATES.md` §7 first)
+- [ ] Before MVP release (see `TECHNICAL_REVIEW.md`):
+  - [x] Align the catalog with resolved versions (Lifecycle 2.9.4, Activity Compose 1.8.2, Core KTX 1.16.0); no runtime change (D-017)
+  - [x] Keep add/edit form input across process death (`SavedStateHandle`, D-018)
+  - [x] Refresh the default date on resume when the user has not chosen one (D-019)
+  - [x] Responsive rows and accessibility: one-line amounts, long descriptions, live validation errors, radio semantics, headings, scrollable delete details and explicit touch targets
+  - [x] Lint cleanup: unused template colours, redundant activity label
+  - [x] Run the complete isolated instrumented suite on API 24 and API 37
+  - [ ] Complete the manual checklist on API 24 and API 37, including TalkBack and large-font landscape checks
+  - [ ] Developer manual test pass (`MANUAL_TESTING.md`)
+    - Partial API 24 acceptance on 2026-12-18: add/format/edit/cancel/delete/reopen persistence/rotation passed; themes, large fonts and TalkBack remain pending.
 - [x] Unit tests and basic UI tests (JVM unit tests, Room instrumented tests, basic Compose UI tests)
-- [ ] Edit and delete an expense from the UI (repository support exists; no UI yet)
+- [x] Edit and delete an expense from the UI (edit screen with validation; delete with confirmation)
 
 ## Next — Usability and validation
 - [ ] Test with a few students and working professionals

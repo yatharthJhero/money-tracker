@@ -25,6 +25,9 @@ class ExpenseRepository(private val expenseDao: ExpenseDao) {
     /** Returns the expense with [id], or `null` if it does not exist. */
     suspend fun getExpense(id: Long): Expense? = expenseDao.getById(id)?.toDomain()
 
+    /** Whether an expense with exactly this `createdAt` (epoch milliseconds) is stored. Read-only. */
+    suspend fun hasExpenseCreatedAt(createdAt: Long): Boolean = expenseDao.existsWithCreatedAt(createdAt)
+
     /**
      * Saves a new expense and returns the id the database generated for it.
      *

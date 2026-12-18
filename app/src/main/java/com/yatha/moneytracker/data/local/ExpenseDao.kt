@@ -40,11 +40,20 @@ interface ExpenseDao {
     suspend fun getById(id: Long): ExpenseEntity?
 
     /**
-     * Observes every expense, newest transaction first.
-     *
-     * Rows with the same `transaction_date` are ordered by `id` descending (most recently
-     * inserted first). Because `id` is unique, the order is fully deterministic.
+     * Whether any row has exactly this `created_at` value. Read-only. Used after process death to
+     * find out whether a save that was running had finished (see ExpenseViewModel).
      */
-    @Query("SELECT * FROM expenses ORDER BY transaction_date DESC, id DESC")
+    @Query("SELECT EXISTS(SELECT 1 FROM expenses WHERE created_at = :createdAt)")
+    suspend fun existsWithCreatedAt(createdAt: Long): Boolean
+
+    /**
+     * Observes every expense, latest calendar date first.
+     *
+     * Ordered by `transaction_epoch_day`, never by the `transaction_date` instant, so the order
+     * is the calendar order whatever time zone each expense was entered in. Rows on the same
+     * date are ordered by `id` descending (most recently inserted first). Because `id` is
+     * unique, the order is fully deterministic.
+     */
+    @Query("SELECT * FROM expenses ORDER BY transaction_epoch_day DESC, id DESC")
     fun observeAll(): Flow<List<ExpenseEntity>>
 }

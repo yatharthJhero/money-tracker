@@ -14,7 +14,8 @@ import com.yatha.moneytracker.ui.theme.MoneyTrackerTheme
 class MainActivity : ComponentActivity() {
 
     // Manual dependency wiring: database (process-wide singleton) -> repository -> ViewModel.
-    // The ViewModel survives configuration changes such as screen rotation.
+    // The ViewModel survives configuration changes such as screen rotation. Unsaved form input
+    // also survives process death, through the activity's saved state (D-018).
     private val expenseViewModel: ExpenseViewModel by viewModels {
         ExpenseViewModel.factory(
             ExpenseRepository(MoneyTrackerDatabase.getInstance(applicationContext).expenseDao()),

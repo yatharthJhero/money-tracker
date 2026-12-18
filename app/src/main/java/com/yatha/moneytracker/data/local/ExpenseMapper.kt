@@ -2,6 +2,7 @@ package com.yatha.moneytracker.data.local
 
 import com.yatha.moneytracker.domain.model.Expense
 import com.yatha.moneytracker.domain.model.ExpenseCategory
+import com.yatha.moneytracker.domain.time.CalendarDate
 
 /**
  * Converts a domain [Expense] into its Room row.
@@ -15,7 +16,8 @@ fun Expense.toEntity(): ExpenseEntity = ExpenseEntity(
     currencyCode = currencyCode,
     category = category.name,
     description = description,
-    transactionDate = transactionDate,
+    transactionTimestamp = transactionTimestamp,
+    transactionEpochDay = transactionDate.toEpochDay(),
     createdAt = createdAt,
 )
 
@@ -26,7 +28,8 @@ fun Expense.toEntity(): ExpenseEntity = ExpenseEntity(
  *   [ExpenseCategory] constant. That only happens if a constant is renamed or removed
  *   without a database migration that rewrites stored values. Failing loudly is preferred
  *   over silently re-categorising the user's spending.
- * @throws IllegalArgumentException if the stored amount is not positive (see [Expense]).
+ * @throws IllegalArgumentException if the stored amount is not positive (see [Expense]), or the
+ *   stored epoch day is outside the years [CalendarDate] supports.
  */
 fun ExpenseEntity.toDomain(): Expense = Expense(
     id = id,
@@ -34,7 +37,8 @@ fun ExpenseEntity.toDomain(): Expense = Expense(
     currencyCode = currencyCode,
     category = categoryFromStoredName(category, rowId = id),
     description = description,
-    transactionDate = transactionDate,
+    transactionDate = CalendarDate.ofEpochDay(transactionEpochDay),
+    transactionTimestamp = transactionTimestamp,
     createdAt = createdAt,
 )
 

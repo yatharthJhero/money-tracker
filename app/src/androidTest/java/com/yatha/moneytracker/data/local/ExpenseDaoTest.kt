@@ -11,6 +11,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -42,15 +43,17 @@ class ExpenseDaoTest {
     private fun entity(
         id: Long = 0L,
         amountMinor: Long = 12_550L,
-        transactionDate: Long = JAN_2,
+        epochDay: Long = JAN_2,
+        timestamp: Long = epochDay * DAY_MILLIS + DAY_MILLIS / 2, // 12:00 UTC on that day
     ) = ExpenseEntity(
         id = id,
         amountMinor = amountMinor,
         currencyCode = "INR",
         category = "FOOD",
         description = "Lunch",
-        transactionDate = transactionDate,
-        createdAt = JAN_3,
+        transactionTimestamp = timestamp,
+        transactionEpochDay = epochDay,
+        createdAt = CREATED_AT,
     )
 
     @Test
@@ -106,7 +109,7 @@ class ExpenseDaoTest {
     @Test
     fun update_existingRow_replacesValues_andReportsOneRow() = runBlocking<Unit> {
         val id = dao.insert(entity(amountMinor = 100L))
-        val edited = entity(id = id, amountMinor = 250L, transactionDate = JAN_1)
+        val edited = entity(id = id, amountMinor = 250L, epochDay = JAN_1)
 
         val updatedRows = dao.update(edited)
 
@@ -140,21 +143,58 @@ class ExpenseDaoTest {
     }
 
     @Test
+    fun existsWithCreatedAt_matchesOnlyThatExactInstant_andChangesNothing() = runBlocking<Unit> {
+        assertFalse(dao.existsWithCreatedAt(CREATED_AT))
+        val id = dao.insert(entity().copy(createdAt = CREATED_AT))
+        dao.insert(entity().copy(createdAt = CREATED_AT + 5_000L))
+        val before = dao.observeAll().first()
+
+        assertTrue(dao.existsWithCreatedAt(CREATED_AT))
+        assertTrue(dao.existsWithCreatedAt(CREATED_AT + 5_000L))
+        assertFalse("one millisecond later", dao.existsWithCreatedAt(CREATED_AT + 1L))
+        assertFalse("one millisecond earlier", dao.existsWithCreatedAt(CREATED_AT - 1L))
+        assertEquals("read-only", before, dao.observeAll().first())
+
+        dao.deleteById(id)
+        assertFalse(dao.existsWithCreatedAt(CREATED_AT))
+    }
+
+    @Test
     fun observeAll_emptyTable_emitsEmptyList() = runBlocking<Unit> {
         assertEquals(emptyList<ExpenseEntity>(), dao.observeAll().first())
     }
 
     @Test
-    fun observeAll_ordersByTransactionDateDescending_thenIdDescending() = runBlocking<Unit> {
+    fun observeAll_ordersByCalendarDateDescending_thenIdDescending() = runBlocking<Unit> {
         // Inserted in an order that differs from the expected output.
-        val oldest = dao.insert(entity(transactionDate = JAN_1))
-        val newest = dao.insert(entity(transactionDate = JAN_3))
-        val tieInsertedFirst = dao.insert(entity(transactionDate = JAN_2))
-        val tieInsertedSecond = dao.insert(entity(transactionDate = JAN_2))
+        val oldest = dao.insert(entity(epochDay = JAN_1))
+        val newest = dao.insert(entity(epochDay = JAN_3))
+        val tieInsertedFirst = dao.insert(entity(epochDay = JAN_2))
+        val tieInsertedSecond = dao.insert(entity(epochDay = JAN_2))
 
         val ids = dao.observeAll().first().map { it.id }
 
         assertEquals(listOf(newest, tieInsertedSecond, tieInsertedFirst, oldest), ids)
+    }
+
+    @Test
+    fun observeAll_followsTheCalendarDate_notTheTimestamp() = runBlocking<Unit> {
+        // Migrated version-1 rows keep their old timestamps, which can be in the opposite order:
+        // 3 Jan entered at UTC+14 (2 Jan 22:00 UTC) is earlier than 2 Jan entered at UTC-11
+        // (2 Jan 23:00 UTC), and a pre-1970 date sorts last.
+        val second = dao.insert(entity(epochDay = JAN_2, timestamp = JAN_2 * DAY_MILLIS + 23 * HOUR_MILLIS))
+        val third = dao.insert(entity(epochDay = JAN_3, timestamp = JAN_2 * DAY_MILLIS + 22 * HOUR_MILLIS))
+        val beforeEpoch = dao.insert(entity(epochDay = -1L, timestamp = Long.MAX_VALUE))
+
+        assertEquals(listOf(third, second, beforeEpoch), dao.observeAll().first().map { it.id })
+    }
+
+    @Test
+    fun theEpochDay_andTheTimestamp_areStoredExactly() = runBlocking<Unit> {
+        val row = entity(epochDay = -25_567L, timestamp = -2_208_967_000_000L) // 1 Jan 1900, a legacy value
+        val id = dao.insert(row)
+
+        assertEquals(row.copy(id = id), dao.getById(id))
     }
 
     @Test
@@ -169,9 +209,12 @@ class ExpenseDaoTest {
     }
 
     private companion object {
-        // Midnight UTC on 1, 2 and 3 January 2026, in epoch milliseconds.
-        const val JAN_1 = 1_767_225_600_000L
-        const val JAN_2 = 1_767_312_000_000L
-        const val JAN_3 = 1_767_398_400_000L
+        // 1, 2 and 3 January 2026 as epoch days.
+        const val JAN_1 = 20_454L
+        const val JAN_2 = 20_455L
+        const val JAN_3 = 20_456L
+        const val DAY_MILLIS = 86_400_000L
+        const val HOUR_MILLIS = 3_600_000L
+        const val CREATED_AT = 1_767_398_400_000L // 3 Jan 2026 00:00 UTC
     }
 }

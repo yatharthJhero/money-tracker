@@ -27,9 +27,14 @@
     <string name="error_date_in_future">The date can\'t be in the future.</string>
     <string name="error_description_too_long">The description is too long. Maximum length: %1$d.</string>
 
-    <!-- Save feedback -->
+    <!-- Feedback (snackbar) -->
     <string name="message_saved">Expense saved.</string>
     <string name="message_save_failed">Couldn\'t save the expense. Your entry is still here, so you can try again.</string>
+    <string name="message_changes_saved">Changes saved.</string>
+    <string name="message_update_failed">Couldn\'t save your changes. They are still here, so you can try again.</string>
+    <string name="message_deleted">Expense deleted.</string>
+    <string name="message_delete_failed">Couldn\'t delete the expense. It has not been removed.</string>
+    <string name="message_not_found">That expense no longer exists. It may already have been deleted.</string>
 
     <!-- Transaction list -->
     <string name="transactions_title">Transactions</string>
@@ -37,6 +42,22 @@
     <string name="transactions_error">Couldn\'t load your expenses.</string>
     <string name="transactions_empty_title">No expenses yet</string>
     <string name="transactions_empty_body">Expenses you save will appear here, newest first.</string>
+    <string name="transaction_metadata">%1$s · %2$s</string>
+    <string name="edit_expense_action">Edit</string>
+    <string name="delete_expense_action">Delete</string>
+    <!-- Screen-reader labels for the row buttons: amount, category, date. -->
+    <string name="edit_expense_action_description">Edit expense: %1$s, %2$s, %3$s</string>
+    <string name="delete_expense_action_description">Delete expense: %1$s, %2$s, %3$s</string>
+    <string name="action_cancel">Cancel</string>
+
+    <!-- Edit expense -->
+    <string name="edit_expense_title">Edit expense</string>
+    <string name="save_changes">Save changes</string>
+
+    <!-- Delete expense -->
+    <string name="delete_dialog_title">Delete this expense?</string>
+    <string name="delete_dialog_warning">This permanently removes the expense. It can\'t be undone.</string>
+    <string name="deleting_expense">Deleting…</string>
 
     <!-- Expense categories -->
     <string name="category_food">Food</string>

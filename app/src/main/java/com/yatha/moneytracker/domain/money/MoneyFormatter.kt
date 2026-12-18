@@ -5,7 +5,11 @@ package com.yatha.moneytracker.domain.money
  *
  * - INR uses the ₹ symbol and Indian digit grouping: `12345678` -> `₹1,23,456.78`.
  * - Other currencies use the code and international grouping: `123456` (USD) -> `USD 1,234.56`.
- * - Two decimal places are always shown.
+ * - Whole amounts have no decimal places: `10000` -> `₹100`, `10000000` -> `₹1,00,000`.
+ * - Any other amount shows both paise digits: `4950` -> `₹49.50`, `1` -> `₹0.01`.
+ *
+ * Nothing is ever rounded or dropped: the text always states the exact number of paise.
+ * See docs/DECISIONS.md (D-013).
  *
  * Grouping is implemented here instead of with `java.text.NumberFormat`, because the JVM
  * (used by unit tests) and Android format Indian grouping differently.
@@ -24,8 +28,26 @@ object MoneyFormatter {
         val isInr = currencyCode == INR
         val groupedMajor = if (isInr) groupIndian(major.toString()) else groupThousands(major.toString())
         val prefix = if (isInr) RUPEE_SYMBOL else "$currencyCode "
-        return "$sign$prefix$groupedMajor.${minor.toString().padStart(2, '0')}"
+        return "$sign$prefix$groupedMajor${fractionSuffix(minor)}"
     }
+
+    /**
+     * Plain text for an editable amount field: ASCII digits and an optional `.`, with no
+     * currency symbol or digit grouping.
+     *
+     * - Whole rupees have no decimals: `10000` -> `"100"`.
+     * - Otherwise two decimals are shown: `12550` -> `"125.50"`, `5` -> `"0.05"`.
+     *
+     * The result always parses back to the same number of paise with [RupeeAmountParser.parse].
+     */
+    fun formatForInput(amountMinor: Long): String {
+        require(amountMinor >= 0) { "Amount must not be negative, but was $amountMinor" }
+        return "${amountMinor / 100}${fractionSuffix(amountMinor % 100)}"
+    }
+
+    /** `0` -> `""` (whole amount); otherwise exactly two digits: `5` -> `".05"`, `50` -> `".50"`. */
+    private fun fractionSuffix(minor: Long): String =
+        if (minor == 0L) "" else "." + minor.toString().padStart(2, '0')
 
     /** `12345678` -> `1,23,45,678`: last three digits, then groups of two. */
     private fun groupIndian(digits: String): String {
