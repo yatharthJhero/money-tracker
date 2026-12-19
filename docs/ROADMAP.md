@@ -8,6 +8,9 @@
 - [x] Add expense form (amount in INR, category, optional description, date ≤ today; validation, saving and feedback states)
 - [x] Transaction list (newest first, reactive, empty state; survives app restart)
 - [x] Monthly INR spending analytics: total/count/daily average, category totals/counts/percentages, highest category, historical month navigation and reactive updates (D-020)
+- [x] Four-destination app shell: Home dashboard, searchable Transactions, dedicated Analytics and functional Settings, with bounded saved-state navigation (D-021)
+- [x] Dedicated Add/Edit experiences and real-data dashboard with top categories and five recent expenses
+- [x] Finance-oriented responsive design system plus persisted System/Light/Dark appearance (D-022)
 - [x] Time-zone-independent transaction dates: epoch day, database version 2 with a non-destructive migration (D-015; see `TRANSACTION_DATES.md`)
 - [x] Policy for version-1 dates the migration cannot recover (D-016: UTC date, limitations documented)
 - [ ] Upgrade the regular installation (separate approval; run the read-only count in `TRANSACTION_DATES.md` §7 first)
@@ -25,10 +28,12 @@
 - [x] Edit and delete an expense from the UI (edit screen with validation; delete with confirmation)
 
 ## Next — Usability and validation
-- [ ] Manually verify monthly analytics on API 24 and API 37, including empty/history months, theme switching, 200% font scale and TalkBack category announcements
+- [ ] Run developer manual acceptance for the new shell on API 24 and API 37, especially physical TalkBack, landscape, historical/empty month navigation and edit/delete flows
+- [ ] Recheck theme switching and 200% text on API 24; API 37 automated/visual coverage exists, but is not a substitute for developer acceptance
 - [ ] Test with a few students and working professionals
 - [ ] Observe where people struggle
-- [ ] Improve empty states, editing and deletion
+- [x] Improve dashboard/transaction empty states while preserving edit/delete access
+- [ ] Design the next transaction-source milestone: manual vs detected source, review state, duplicate policy and permission explanation; do not request notification access yet
 - [ ] CSV export / import only if user need supports it
 
 ## Later — Evidence-dependent

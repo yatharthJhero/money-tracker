@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import com.yatha.moneytracker.R
 import com.yatha.moneytracker.domain.analytics.AveragingPeriod
 import com.yatha.moneytracker.domain.analytics.CategorySpending
@@ -46,13 +47,14 @@ object MonthlySpendingTags {
     fun category(category: ExpenseCategory) = "analytics_category_${category.name}"
 }
 
-/** Monthly INR summary shown between the add form and the complete transaction list. */
+/** Reusable monthly INR summary used by the dedicated Analytics destination. */
 @Composable
 fun MonthlySpendingSection(
     state: SpendingAnalyticsUiState,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
     modifier: Modifier = Modifier,
+    topPadding: Dp = 32.dp,
 ) {
     val monthText = CalendarMonthFormatter.format(state.selectedMonth)
     val previousDescription = previousMonthDescription(state)
@@ -61,7 +63,7 @@ fun MonthlySpendingSection(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 32.dp)
+            .padding(top = topPadding)
             .testTag(MonthlySpendingTags.SECTION),
     ) {
         Text(

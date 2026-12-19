@@ -386,3 +386,27 @@ The app now has its first user-facing feature: add an expense and see it in the 
   - The connected API 24 acceptance device (`emulator-5554`) was never targeted by installation or instrumentation, so its regular-app data was not cleared or migrated.
 - [ ] Manual analytics acceptance remains pending: light/dark visual review, maximum font size, physical TalkBack, historical/empty month navigation and live edit/delete checks.
 - [x] Developer approved commit and push on 2026-12-18 with message `feat: implement reactive monthly spending analytics`; the resulting hash is reported in the development handoff.
+
+## 2026-12-19 — Dashboard, navigation and design system (branch `feature/dashboard-navigation`)
+- [x] Finalized Phase 1 first: audited the analytics tree, ran build/JVM/lint checks, committed exact message `feat: implement reactive monthly spending analytics` as **`279322d`**, pushed `feature/spending-analytics`, and created this branch from that commit. `main` was not modified.
+- [x] Added the four peer destinations required by D-021:
+  - Home is the default; Transactions, Analytics and Settings use one bounded `SavedStateHandle` state rather than a growing back stack;
+  - Back closes Add/Edit, then returns a non-Home destination to Home;
+  - one Room singleton/repository and the same expense/analytics ViewModels are shared across destinations.
+- [x] Added a responsive finance design system (D-022): stable teal/neutral light and dark schemes, type/spacing/shape tokens, reusable cards/state panels/transaction rows and free native Canvas icons. At 150%+ text, the global Add FAB becomes compact with an explicit accessibility label.
+- [x] Implemented a real-data Home dashboard: current-month total/count/daily average, top three categories, newest five expenses, View analytics/View all, empty/loading/error states and edit/delete access. The current-month stream reuses `MonthlySpendingCalculator` and is independent of the Analytics screen's selected history month.
+- [x] Implemented date-grouped Transactions with native description/category search, exact amount formatting, category icons and the existing edit/delete confirmation flow.
+- [x] Moved Add into a dedicated screen while preserving the existing form, validation, maximum amount, exact paise storage, duplicate guard and SavedStateHandle draft. Edit remains a dedicated full-screen state.
+- [x] Moved the completed monthly analytics UI into Analytics without changing its Room query or exact arithmetic.
+- [x] Added functional Settings: persisted System/Light/Dark appearance using app-private `SharedPreferences`, accurate privacy statements, version and purpose. No DataStore, Navigation Compose, chart/icon library, permission, service, schema or network path was added.
+- [x] Tests added/updated for bounded navigation and Back, destination/process restoration, dashboard/Analytics parity, reactive add/edit/delete, ordering/View all, search, draft preservation, explicit light/dark schemes, theme persistence, headings/touch targets and 320 dp/200% text.
+- [x] Final verification:
+  - Debug build: **BUILD SUCCESSFUL**.
+  - JVM: **211/211 passed** across 19 classes; 0 failures/errors/skips.
+  - Lint: **0 errors, 10 existing dependency/tooling warnings**; no dashboard code warning.
+  - Medium Phone API 37 (`emulator-5554`, Android 17/API 37): **79/79 isolated instrumented tests passed**; 0 failures/errors/skips. An initial run found two test-harness assumptions (keyboard Back and off-screen lazy content); the corrected focused class passed 7/7 before the final full pass.
+  - API 24 instrumentation was intentionally not run: `Money_Tracker_API_24` contains regular manual-acceptance data and remains untouched. API 24 dashboard compatibility therefore remains pending; minSdk is still 24 and the sources compile against it.
+- [x] Visual verification on the isolated API 37 app captured Home, Transactions, Add, Analytics, Settings, Dark, 200% text and a true empty dashboard under `artifacts/screenshots/dashboard-navigation/`. Confirmed defects fixed during review: duplicate Home empty-state actions, dark system-bar icon contrast and extended-FAB overlap at large text.
+- [x] Restored emulator font scale to 1.0 and left a clean, functioning `com.yatha.moneytracker.isolated` installed and launched. The regular `com.yatha.moneytracker` package was never modified, cleared, uninstalled or migrated.
+- [ ] Still requires developer/manual verification: physical TalkBack speech/focus order; landscape at large font; API 24 light/dark/large-text dashboard use; historical/empty Analytics navigation; full manual edit/delete pass through both lists.
+- [x] Cost introduced: **₹0**. The developer approved finalization with commit message `feat: implement dashboard navigation and application design system`; commit/push results are reported in the development handoff after completion.

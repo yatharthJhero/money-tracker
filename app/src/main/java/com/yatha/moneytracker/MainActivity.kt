@@ -5,11 +5,21 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yatha.moneytracker.data.local.MoneyTrackerDatabase
+import com.yatha.moneytracker.data.preferences.SharedPreferencesThemeRepository
 import com.yatha.moneytracker.data.repository.ExpenseRepository
 import com.yatha.moneytracker.ui.analytics.SpendingAnalyticsViewModel
-import com.yatha.moneytracker.ui.expense.ExpenseRoute
+import com.yatha.moneytracker.ui.app.AppNavigationViewModel
+import com.yatha.moneytracker.ui.app.MoneyTrackerApp
 import com.yatha.moneytracker.ui.expense.ExpenseViewModel
+import com.yatha.moneytracker.ui.settings.ThemePreference
+import com.yatha.moneytracker.ui.settings.ThemeViewModel
 import com.yatha.moneytracker.ui.theme.MoneyTrackerTheme
 
 class MainActivity : ComponentActivity() {
@@ -27,14 +37,36 @@ class MainActivity : ComponentActivity() {
         SpendingAnalyticsViewModel.factory(repository)
     }
 
+    private val navigationViewModel: AppNavigationViewModel by viewModels {
+        AppNavigationViewModel.factory()
+    }
+
+    private val themeRepository by lazy { SharedPreferencesThemeRepository(applicationContext) }
+    private val themeViewModel: ThemeViewModel by viewModels { ThemeViewModel.factory(themeRepository) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            MoneyTrackerTheme {
-                ExpenseRoute(
-                    viewModel = expenseViewModel,
+            val preference by themeViewModel.preference.collectAsStateWithLifecycle()
+            val useDarkTheme = when (preference) {
+                ThemePreference.SYSTEM -> isSystemInDarkTheme()
+                ThemePreference.LIGHT -> false
+                ThemePreference.DARK -> true
+            }
+            val view = LocalView.current
+            SideEffect {
+                WindowCompat.getInsetsController(window, view).apply {
+                    isAppearanceLightStatusBars = !useDarkTheme
+                    isAppearanceLightNavigationBars = !useDarkTheme
+                }
+            }
+            MoneyTrackerTheme(darkTheme = useDarkTheme) {
+                MoneyTrackerApp(
+                    expenseViewModel = expenseViewModel,
                     analyticsViewModel = analyticsViewModel,
+                    navigationViewModel = navigationViewModel,
+                    themeViewModel = themeViewModel,
                 )
             }
         }

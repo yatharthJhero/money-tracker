@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -27,6 +28,10 @@ import com.yatha.moneytracker.data.repository.ExpenseRepository
 import com.yatha.moneytracker.domain.model.Expense
 import com.yatha.moneytracker.domain.model.ExpenseCategory
 import com.yatha.moneytracker.domain.time.CalendarDate
+import com.yatha.moneytracker.ui.app.AppNavigationTags
+import com.yatha.moneytracker.ui.app.AppDestination
+import com.yatha.moneytracker.ui.analytics.AnalyticsScreenTags
+import com.yatha.moneytracker.ui.home.HomeScreenTags
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -104,10 +109,9 @@ class ProcessDeathRestorationTest {
 
     private fun hasFieldText(value: String) = SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString(value))
 
-    /** A field of the add form, which is an item of the (lazy) transaction list. */
+    /** A field of the dedicated add screen's scrollable form. */
     private fun assertAddFieldText(tag: String, value: String) {
-        composeRule.onNodeWithTag(ExpenseScreenTags.LIST).performScrollToNode(hasTestTag(tag))
-        composeRule.onNodeWithTag(tag).assert(hasFieldText(value))
+        composeRule.onNodeWithTag(tag).performScrollTo().assert(hasFieldText(value))
     }
 
     private fun assertEditFieldText(tag: String, value: String) {
@@ -132,6 +136,7 @@ class ProcessDeathRestorationTest {
     @Test
     fun theUnfinishedAddForm_withAChosenDate_comesBack() {
         val firstOfMonth = CalendarDate(today.year, today.month, 1)
+        composeRule.onNodeWithTag(AppNavigationTags.ADD_EXPENSE).performClick()
         composeRule.onNodeWithTag(ExpenseScreenTags.AMOUNT).performTextInput("4321.5")
         composeRule.onNodeWithTag(ExpenseScreenTags.category(ExpenseCategory.TRANSPORT)).performScrollTo().performClick()
         composeRule.onNodeWithTag(ExpenseScreenTags.DESCRIPTION).performScrollTo().performTextInput("Auto to station")
@@ -149,10 +154,24 @@ class ProcessDeathRestorationTest {
     }
 
     @Test
+    fun theSelectedPrimaryDestination_comesBackAfterActivityRecreation() {
+        composeRule.onNodeWithTag(AppNavigationTags.destination(AppDestination.ANALYTICS)).performClick()
+        composeRule.onNodeWithTag(AnalyticsScreenTags.SCREEN).assertIsDisplayed()
+
+        composeRule.activityRule.scenario.recreate()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(AnalyticsScreenTags.SCREEN).assertIsDisplayed()
+        composeRule.onNodeWithTag(AppNavigationTags.destination(AppDestination.ANALYTICS)).assertIsSelected()
+    }
+
+    @Test
     fun anOpenEditScreen_comesBackWithItsChanges_andCancelLeavesTheExpenseUnchanged() {
         val expense = seedExpense()
+        composeRule.onNodeWithTag(AppNavigationTags.ADD_EXPENSE).performClick()
         composeRule.onNodeWithTag(ExpenseScreenTags.AMOUNT).performTextInput("42")
-        composeRule.onNodeWithTag(ExpenseScreenTags.LIST).performScrollToNode(hasTestTag(ExpenseScreenTags.edit(expense.id)))
+        composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        composeRule.onNodeWithTag(HomeScreenTags.SCREEN).performScrollToNode(hasTestTag(ExpenseScreenTags.edit(expense.id)))
         composeRule.onNodeWithTag(ExpenseScreenTags.edit(expense.id)).performClick()
         waitForTag(ExpenseScreenTags.EDIT_SCREEN)
         composeRule.onNodeWithTag(ExpenseScreenTags.AMOUNT).performTextClearance()
@@ -164,15 +183,16 @@ class ProcessDeathRestorationTest {
         assertEditFieldText(ExpenseScreenTags.AMOUNT, "1.5")
         assertEditFieldText(ExpenseScreenTags.DESCRIPTION, "Process death test")
         composeRule.onNodeWithTag(ExpenseScreenTags.CANCEL_EDIT).performScrollTo().performClick()
-        waitForTag(ExpenseScreenTags.LIST)
-        assertAddFieldText(ExpenseScreenTags.AMOUNT, "42") // the add form behind it came back too
+        waitForTag(HomeScreenTags.SCREEN)
+        composeRule.onNodeWithTag(AppNavigationTags.ADD_EXPENSE).performClick()
+        assertAddFieldText(ExpenseScreenTags.AMOUNT, "42")
         assertEquals(expense, runBlocking { repository.getExpense(expense.id) })
     }
 
     @Test
     fun aRestoredEditScreen_whoseExpenseWasDeleted_closesWithAMessage() {
         val expense = seedExpense()
-        composeRule.onNodeWithTag(ExpenseScreenTags.LIST).performScrollToNode(hasTestTag(ExpenseScreenTags.edit(expense.id)))
+        composeRule.onNodeWithTag(HomeScreenTags.SCREEN).performScrollToNode(hasTestTag(ExpenseScreenTags.edit(expense.id)))
         composeRule.onNodeWithTag(ExpenseScreenTags.edit(expense.id)).performClick()
         waitForTag(ExpenseScreenTags.EDIT_SCREEN)
         composeRule.onNodeWithTag(ExpenseScreenTags.AMOUNT).performTextInput("0")

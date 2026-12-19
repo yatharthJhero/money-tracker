@@ -32,6 +32,12 @@ Versions were verified on 2026-11-28 from the Gradle files and Gradle's dependen
 
 Monthly analytics adds **no dependency**. Exact aggregate money uses `java.math.BigInteger` from the JDK/Android runtime; month boundaries use the existing integer-calendar code. SQLite/Room streams matching rows and does not perform `SUM`, avoiding 64-bit aggregate overflow (D-020).
 
+Dashboard/navigation and appearance also add **no dependency** (D-021, D-022):
+- Four peer destinations use a `SavedStateHandle`-backed enum instead of Navigation Compose.
+- The one appearance value uses Android `SharedPreferences` instead of DataStore.
+- Destination/category glyphs and spending bars use Compose Canvas instead of an icon/chart library.
+- Light/dark colours, typography, shapes and spacing are project-owned Compose tokens.
+
 Notes:
 - `lifecycle-viewmodel-ktx` and `lifecycle-runtime-compose` were added explicitly on 2026-11-28, because the app now imports them directly. They were already on the runtime classpath at 2.9.4 through Compose, so no shipped version changed (D-010). *Correction (2026-11-28 review):* the compile classpath had resolved them to 2.8.7 while the catalog said 2.6.1. **Aligned on 2026-11-28 (D-017):** Core KTX, Activity Compose and Lifecycle are now declared at the versions already shipped, and `lifecycle-viewmodel-savedstate` is declared explicitly. A before/after resolution of all 174 configurations showed no runtime classpath change.
 - Why Room 2.8.5 and KSP 2.3.6, and when to change them, is in D-006. In short, KSP must be 2.3.1+ for AGP 9 built-in Kotlin, and KSP 2.3.7+ targets Kotlin 2.3.20+, which this project does not use yet.
@@ -62,6 +68,7 @@ None. There is no backend, cloud database, telemetry/product-analytics service, 
                                                 # Installs/uninstalls ONLY com.yatha.moneytracker.isolated (D-014);
                                                 # the real app and its expenses are never touched.
 .\gradlew.bat lintDebug                         # Android Lint
+.\gradlew.bat installIsolated                   # install/update ONLY com.yatha.moneytracker.isolated
 .\gradlew.bat installDebug                      # install the debug app on the running emulator/device.
                                                 # WARNING: this replaces the REGULAR app's code and migrates its
                                                 # database to version 2 on first launch (D-015). For testing use

@@ -371,7 +371,7 @@ private fun EmptyTransactions() {
 }
 
 @StringRes
-private fun ExpenseMessage.textRes(): Int = when (this) {
+fun ExpenseMessage.textRes(): Int = when (this) {
     ExpenseMessage.EXPENSE_SAVED -> R.string.message_saved
     ExpenseMessage.SAVE_FAILED -> R.string.message_save_failed
     ExpenseMessage.CHANGES_SAVED -> R.string.message_changes_saved

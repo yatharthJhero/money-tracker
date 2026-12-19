@@ -15,6 +15,8 @@
     <string name="date_picker_cancel">Cancel</string>
     <string name="save_expense">Save expense</string>
     <string name="saving_expense">Saving…</string>
+    <string name="add_expense_short">Add</string>
+    <string name="add_expense_draft_helper">Enter the details below. If you go back, your unfinished draft is kept on this device.</string>
 
     <!-- Validation messages -->
     <string name="error_amount_empty">Enter an amount.</string>
@@ -49,6 +51,35 @@
     <string name="edit_expense_action_description">Edit expense: %1$s, %2$s, %3$s</string>
     <string name="delete_expense_action_description">Delete expense: %1$s, %2$s, %3$s</string>
     <string name="action_cancel">Cancel</string>
+    <string name="action_back">Back</string>
+
+    <!-- Primary navigation -->
+    <string name="nav_home">Home</string>
+    <string name="nav_transactions">Transactions</string>
+    <string name="nav_analytics">Analytics</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Home dashboard -->
+    <string name="home_monthly_spending">Spending this month</string>
+    <string name="home_daily_average">Daily average · %1$s</string>
+    <string name="home_top_categories">Top categories</string>
+    <string name="home_view_analytics">View analytics</string>
+    <string name="home_recent_transactions">Recent transactions</string>
+    <string name="home_view_all">View all</string>
+    <string name="home_preparing_summary">Preparing your monthly summary</string>
+    <string name="home_summary_unavailable">Monthly summary unavailable</string>
+    <string name="home_no_category_data">No category spending yet</string>
+    <string name="home_no_category_data_body">Add an expense to see where your money is going.</string>
+    <string name="home_recent_loading_body">Your latest expenses will appear here shortly.</string>
+    <string name="home_recent_error_body">Your saved data is still on this device. Try reopening the app.</string>
+    <string name="home_empty_title">Start tracking your spending</string>
+    <string name="home_empty_body">Add your first expense to build a real monthly overview. Money Tracker never creates fictional balances or transactions.</string>
+
+    <!-- Transactions search -->
+    <string name="transactions_search_label">Search transactions</string>
+    <string name="transactions_search_hint">Description or category</string>
+    <string name="transactions_search_empty_title">No matching transactions</string>
+    <string name="transactions_search_empty_body">Try another description or category.</string>
 
     <!-- Monthly spending analytics -->
     <string name="analytics_title">Monthly spending</string>
@@ -80,6 +111,20 @@
     <string name="analytics_breakdown">Category breakdown</string>
     <string name="analytics_category_values">%1$s · %2$s · %3$s</string>
     <string name="analytics_category_description">%1$s: %2$s, %3$s, %4$s</string>
+
+    <!-- Settings -->
+    <string name="settings_appearance">Appearance</string>
+    <string name="theme_system">System default</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="settings_privacy">Privacy</string>
+    <string name="settings_privacy_local">Financial data is stored locally in this app’s private storage.</string>
+    <string name="settings_privacy_no_server">No external server or cloud account is currently used.</string>
+    <string name="settings_privacy_no_credentials">Money Tracker never asks for bank passwords, UPI PINs, OTPs or card security codes.</string>
+    <string name="settings_privacy_no_detection">Automatic payment or notification detection is not active yet.</string>
+    <string name="settings_about">About</string>
+    <string name="settings_version">Version %1$s</string>
+    <string name="settings_purpose">A private, local-first way to record expenses and understand monthly spending.</string>
 
     <!-- Edit expense -->
     <string name="edit_expense_title">Edit expense</string>

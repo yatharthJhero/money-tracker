@@ -59,6 +59,10 @@ class SpendingAnalyticsViewModelTest {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect() }
     }
 
+    private fun TestScope.subscribeCurrentMonth(viewModel: SpendingAnalyticsViewModel) {
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.currentMonthState.collect() }
+    }
+
     private fun SpendingAnalyticsViewModel.summary(): MonthlySpendingSummary =
         (uiState.value.content as SpendingAnalyticsContent.Loaded).summary
 
@@ -170,5 +174,26 @@ class SpendingAnalyticsViewModelTest {
         subscribe(viewModel)
 
         assertEquals(SpendingAnalyticsContent.Error, viewModel.uiState.value.content)
+    }
+
+    @Test
+    fun dashboardCurrentMonth_remainsCurrentWhileAnalyticsViewsHistory_andReactsToWrites() = runTest {
+        dao.seed(
+            entity(id = 1, amount = 10_000L, date = CalendarDate(2026, 11, 10)),
+            entity(id = 2, amount = 90_000L, date = CalendarDate(2026, 10, 10)),
+        )
+        val viewModel = viewModel()
+        subscribe(viewModel)
+        subscribeCurrentMonth(viewModel)
+
+        viewModel.showPreviousMonth()
+        assertEquals(CalendarMonth(2026, 10), viewModel.uiState.value.selectedMonth)
+        val dashboard = viewModel.currentMonthState.value.content as SpendingAnalyticsContent.Loaded
+        assertEquals(CalendarMonth(2026, 11), dashboard.summary.month)
+        assertEquals(BigInteger.valueOf(10_000L), dashboard.summary.totalAmountMinor)
+
+        dao.insert(entity(amount = 4_950L, date = CalendarDate(2026, 11, 11)))
+        val updated = viewModel.currentMonthState.value.content as SpendingAnalyticsContent.Loaded
+        assertEquals(BigInteger.valueOf(14_950L), updated.summary.totalAmountMinor)
     }
 }

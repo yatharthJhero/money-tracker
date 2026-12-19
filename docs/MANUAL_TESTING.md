@@ -85,6 +85,8 @@ Not tested and still pending:
 
 This record covers only the actions above. Unchecked cases in the detailed checklist remain unconfirmed; they must not be inferred as passing.
 
+Automated/agent visual verification on 2026-12-19 used only `com.yatha.moneytracker.isolated` on the Medium Phone API 37 AVD. Light/dark rendering, all four destinations, the empty dashboard and a 200% font-scale layout were inspected and captured under `artifacts/screenshots/dashboard-navigation/`. This is evidence for the implementation, **not** a developer manual pass and **not** physical TalkBack verification. API 24 theme/large-font/TalkBack checks remain pending.
+
 ## Checklist
 
 Record pass/fail and the device/API level. Note "Expected" where a known limitation applies.
@@ -114,9 +116,9 @@ Record pass/fail and the device/API level. Note "Expected" where a known limitat
 - [ ] Reopen Edit after cancelling → it shows the stored values, not the abandoned changes.
 
 ### 4. Unfinished add-expense input
-- [ ] Type an amount, pick a category and type a description without saving. Open **Edit** on another row, then **Cancel** → the add form still holds your input.
+- [ ] Open **Add**, type an amount, pick a category and type a description without saving. Press Back, edit another row from Home/Transactions, then cancel and reopen Add → the draft still holds your input.
 - [ ] The same after **rotating** the screen.
-- [ ] The same after **Home** and back (without killing the process).
+- [ ] The same after navigating among Home, Transactions and Analytics (without killing the process).
 - [ ] After **process death** (see Notes above), D-018:
   - The add form comes back with its amount, category and description.
   - A date you **picked** comes back. A date you did not pick shows the current today.
@@ -141,12 +143,14 @@ Record pass/fail and the device/API level. Note "Expected" where a known limitat
 - [ ] Restart the emulator or phone → the data is still there.
 
 ### 8. Light and dark themes
-- [ ] Switch **Settings → Display → Dark theme** on and off with the app open: all text is readable, error text is visible, and the Delete buttons are distinguishable.
-- [ ] On Android 12+, the colours follow the wallpaper (dynamic colour); check one different wallpaper.
-- [ ] *Known cosmetic issue:* in dark mode the launch screen may flash white.
+- [ ] Open the app's **Settings → Appearance** and select System default, Light and Dark. Each radio row shows the selected state and the choice survives a force stop/reopen.
+- [ ] In Light and Dark, inspect Home, Transactions, Add/Edit, Analytics, the delete dialog and Settings: all text/bars are readable and destructive Delete actions remain distinguishable.
+- [ ] In Dark, status-bar and navigation-bar icons remain visible immediately after switching and after reopening.
+- [ ] With System default selected, change Android between light/dark and reopen the app; the app follows the system brightness mode. The app intentionally uses its own stable palette rather than wallpaper dynamic colour (D-022).
 
 ### 9. Screen rotation
-- [ ] Enable auto-rotate. Rotate on the main screen with input typed → the input and list scroll position are kept.
+- [ ] Enable auto-rotate. Rotate on each primary destination → the selected destination stays selected.
+- [ ] Rotate on Add with input typed → the Add screen and unfinished input are kept.
 - [ ] Rotate on the edit screen → it stays open with your changes.
 - [ ] Rotate with the date picker open → it stays open.
 - [ ] Rotate with the delete dialog open → it stays open.
@@ -154,8 +158,12 @@ Record pass/fail and the device/API level. Note "Expected" where a known limitat
 
 ### 10. Large font sizes
 Set **Settings → Display → Display size and text → Font size** to the maximum (and optionally a larger **Display size**). Put it back afterwards.
+- [ ] Home: month/total/count/average, category rows, recent rows and both section actions remain readable and reachable by scrolling; the compact Add FAB does not hide required text.
+- [ ] Bottom navigation: Home, Transactions, Analytics and Settings remain distinguishable, announced and tappable.
 - [ ] The add form: every label, error and button is fully readable; nothing is cut off; the screen scrolls.
-- [ ] The list rows: `₹99,99,99,999.99` and `₹1,00,000` each remain on one line; category/date may wrap above them; a 200-character description remains readable below.
+- [ ] Transactions rows: `₹99,99,99,999.99` and `₹1,00,000` each remain exact on one line; category/date may wrap; a 200-character description remains readable.
+- [ ] Analytics: previous/next controls, totals and every category remain reachable by scrolling.
+- [ ] Settings: all appearance, privacy and about content remains reachable.
 - [ ] The edit screen: Cancel and Save changes are both visible and tappable.
 - [ ] The delete dialog in **portrait and landscape** with a long description: scroll the details and confirm that "can't be undone" plus both buttons remain reachable.
 - [ ] The date picker is usable at maximum font size.
@@ -168,7 +176,8 @@ Turn on **Settings → Accessibility → TalkBack** (on the emulator, the volume
 - [ ] Each row's **Edit** and **Delete** announce the amount, category and date ("Edit expense: ₹100, Rent, Nov 28, 2026").
 - [ ] The delete dialog: its title, details and both buttons are reachable and announced.
 - [ ] Snackbars ("Expense saved", "Changes saved", "Expense deleted") are announced.
-- [ ] Jump by headings between "Money Tracker", "Add expense" and "Transactions"; confirm the edit and delete-dialog titles are also headings.
+- [ ] Bottom navigation announces Home, Transactions, Analytics and Settings plus selected state; the Add action announces "Add expense" at normal and large text.
+- [ ] Jump by headings on Home, Transactions, Analytics, Settings, Add and Edit; confirm the delete-dialog title is also announced.
 
 ### 12. Dates (optional, after travel or time-zone changes)
 - [ ] Add an expense for today. Change the device time zone to **Los Angeles** (Settings → System → Date & time; turn off automatic time zone). The expense still shows the date you chose, and can still be edited and saved. Change the zone back afterwards.
@@ -191,5 +200,14 @@ Turn on **Settings → Accessibility → TalkBack** (on the emulator, the volume
 - [ ] With TalkBack, navigate by heading to **Monthly spending**. Previous/Next name the destination month; each category announces its name, exact amount, percentage and transaction count. Confirm colour is not needed to understand any value.
 - [ ] If testing a database containing another currency, confirm the summary explicitly says **INR expenses only** and excludes other currencies rather than combining them.
 
-Manual status for this section: **not yet tested**. The earlier API 24 acceptance record predates monthly analytics and must not be treated as coverage for it.
+Manual status for this section: **not yet tested by the developer**. API 37 automated tests and screenshot review cover rendering/reactivity, but historical navigation and physical TalkBack still require manual acceptance. The earlier API 24 acceptance record predates monthly analytics and must not be treated as coverage for it.
 - [ ] Optional: leave the app open across midnight. The date does not change while you look at it. It changes after you leave and return, or when you open the picker.
+
+### 14. Dashboard and primary navigation
+- [ ] Fresh isolated install: Home shows ₹0, 0 transactions, no fictional data/charts and a clear Add action.
+- [ ] Add expenses in three categories: Home total/count/average match Analytics exactly; category names, exact amounts, percentages and relative bars match.
+- [ ] Add six expenses with different dates: Home shows exactly the newest five in deterministic order; **View all** opens Transactions and shows all six grouped by date.
+- [ ] Search Transactions by a description substring and by a category name; clearing search restores all rows; no-result state is clear.
+- [ ] Edit and delete from both Home and Transactions; confirmation/cancellation and reactive Home/Analytics updates remain correct.
+- [ ] From Transactions, Analytics or Settings, system Back returns to Home. From Home, Back follows normal Android exit behaviour. Repeated destination taps never build duplicate screens.
+- [ ] Rotate and simulate process recreation on a non-Home destination; it returns to that destination. Open Add with a draft, rotate/recreate, and verify both the screen and draft return.

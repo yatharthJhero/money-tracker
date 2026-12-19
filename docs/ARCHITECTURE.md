@@ -10,26 +10,28 @@
 ## Flow
 
 ```text
-ExpenseRoute ── ExpenseScreen / EditExpenseScreen / DeleteExpenseDialog
-   ▲ state (StateFlow)                       │ UI events
-   ├── ExpenseViewModel ── validation + expense writes
-   └── SpendingAnalyticsViewModel ── selected month + exact monthly calculation
-                    │ suspend + reactive Flow
-                    ▼
+MainActivity ── MoneyTrackerApp ── Home / Transactions / Analytics / Settings
+     │                ├── Add expense / Edit expense overlays
+     │                └── bounded AppNavigationViewModel state (D-021)
+     ├── ExpenseViewModel ── validation + expense writes
+     ├── SpendingAnalyticsViewModel ── current + selected-month exact analytics
+     └── ThemeViewModel ── app-private SharedPreferences (D-022)
+                              │ suspend + reactive Flow
+                              ▼
 ExpenseRepository ── maps Expense <-> ExpenseEntity
-                    ▼
+                              ▼
 ExpenseDao (Room) ── SQLite file money_tracker.db (app-private storage)
 ```
 
 Money calculations, parsing, validation and date conversion are plain Kotlin functions that are unit-tested without Android.
 
-**Implemented so far:** add, list, edit and delete an expense (with confirmation), plus reactive monthly INR spending analytics and category totals, all backed by Room.
+**Implemented so far:** a four-destination dashboard experience, dedicated add/edit surfaces, searchable transactions, local appearance settings, add/list/edit/delete with confirmation, and reactive monthly INR analytics, all backed by one Room database and repository.
 
 ## Package layout
 
 ```text
 com.yatha.moneytracker
-├── MainActivity.kt     Manual wiring: database -> repository -> ViewModel; shows ExpenseRoute
+├── MainActivity.kt     Manual wiring: one database/repository -> shared ViewModels; shows MoneyTrackerApp
 ├── domain/
 │   ├── model/          Expense, ExpenseCategory
 │   ├── analytics/      Exact monthly/category aggregation and percentage formatting
@@ -37,21 +39,25 @@ com.yatha.moneytracker
 │   └── time/           CalendarDate and CalendarMonth (API 24-safe calendar values)
 ├── data/
 │   ├── local/          Room: ExpenseEntity, ExpenseDao, MoneyTrackerDatabase, ExpenseMapper
+│   ├── preferences/    SharedPreferencesThemeRepository (one app-private appearance value)
 │   └── repository/     ExpenseRepository: the only data API the UI layer calls
 └── ui/
-    ├── expense/        ExpenseViewModel, ExpenseUiState, ExpenseFormValidation,
-    │                   ExpenseScreen (route + main screen), ExpenseForm (shared form fields),
-    │                   EditExpenseScreen, DeleteExpenseDialog
-    ├── analytics/      SpendingAnalyticsViewModel/state and MonthlySpendingSection
-    └── theme/          Compose theme (template)
+    ├── app/            MoneyTrackerApp and bounded AppNavigationViewModel
+    ├── home/           Current-month dashboard and recent expenses
+    ├── transactions/   Searchable, date-grouped complete expense list
+    ├── expense/        ExpenseViewModel, shared form, Add/Edit screens, delete dialog
+    ├── analytics/      Dedicated screen, SpendingAnalyticsViewModel and reusable section
+    ├── settings/       Appearance, privacy and about; ThemeViewModel
+    ├── components/     Cards, state panels, transaction rows and native Canvas icons
+    └── theme/          Teal/neutral colour schemes, typography, shapes and spacing tokens
 ```
 
 Rules:
 - `domain` has no Android, Room or UI imports. Only `java.util` / `java.math` and Kotlin are used.
 - Room annotations and `ExpenseEntity` stay inside `data/local`. Outside the data layer, code sees only domain `Expense` objects.
-- There is no dependency-injection framework (D-010). `MainActivity` creates the ViewModel with `by viewModels { ExpenseViewModel.factory(repository) }`. The database is a process-wide singleton (`MoneyTrackerDatabase.getInstance`).
+- There is no dependency-injection framework (D-010). `MainActivity` creates one process-wide Room database, one shared repository, and the expense, analytics, navigation and theme ViewModels with explicit factories. No destination creates another database or repository.
 
-## UI layer (`ui/expense`)
+## UI layer
 
 - **`ExpenseViewModel`** exposes five `StateFlow`s. Each piece of state is separate, so editing never touches the unfinished add form:
   - `formState: StateFlow<ExpenseFormState>`: the add form. It holds what the user typed, validation errors and `isSaving`. It is a plain `MutableStateFlow`, updated synchronously, which keeps text fields responsive.
@@ -79,10 +85,14 @@ Rules:
   - Nothing is deleted until the user confirms in the dialog.
   - `confirmDelete` sets `isDeleting = true` synchronously, so repeated taps, Cancel and Back are ignored while it runs. It then calls `repository.deleteExpense(id)`, which deletes that one row by primary key.
   - The dialog then closes and the ViewModel reports `EXPENSE_DELETED`, `EXPENSE_NOT_FOUND` or `DELETE_FAILED`.
-- **Screens:** all composables are stateless (state in, lambdas out), which makes them easy to preview and test.
-  - `ExpenseRoute` collects the flows with `collectAsStateWithLifecycle` and shows either `ExpenseScreen` or `EditExpenseScreen`. It also shows `DeleteExpenseDialog` when a delete is pending.
-  - The snackbar host state and the list's `LazyListState` are hoisted into the route. Feedback therefore survives the screen switch, and the list keeps its scroll position while editing.
-  - `ExpenseScreen`: one `LazyColumn` holds the add form and then the transactions (stable item keys: expense `id`). Each row places category and date together above the amount, gives the amount the full width on one non-wrapping line, and shows the full description below it. Each row has **Edit** and **Delete** text buttons whose screen-reader labels name the amount, category and date.
+- **App shell and screens (D-021):** `MoneyTrackerApp` collects the shared flows and renders exactly one of four peer destinations, or the Add/Edit overlay. All leaf composables remain state-in/lambdas-out.
+  - Home is the default. Selecting a primary destination replaces the current peer instead of pushing an unbounded back stack. System Back closes Add/Edit first, returns a non-Home destination to Home, then follows normal Android activity behaviour.
+  - `AppNavigationViewModel` saves the selected destination and whether Add is open in `SavedStateHandle`, so rotation and process recreation restore the shell. The unfinished add/edit fields remain owned by `ExpenseViewModel` and are not duplicated per screen.
+  - `HomeScreen` displays only real repository data: current-month total/count/daily average, up to three category summaries, and the newest five expenses. Its View All and View analytics actions switch destinations.
+  - `TransactionsScreen` shows the complete deterministic newest-first list, grouped by calendar date, with an in-memory description/category search. `TransactionCard` preserves exact amounts plus Edit/Delete accessibility labels.
+  - `AddExpenseScreen` and `EditExpenseScreen` reuse `ExpenseFormFields`. A successful add closes Add after the saved message; Back keeps the SavedStateHandle-backed draft. Edit cancellation never writes.
+  - `AnalyticsScreen` hosts the existing exact monthly section. `SettingsScreen` contains only functional appearance choices and accurate local-first privacy/about information.
+  - One shared snackbar host carries write feedback across the app shell. `DeleteExpenseDialog` can be opened from Home or Transactions.
   - `ExpenseFormFields`: category chips form one labelled selectable group and expose radio-button semantics; category/date errors are polite accessibility live regions. Description input can grow to three lines.
   - `EditExpenseScreen` reuses the same form fields (`ExpenseFormFields`), with Cancel and Save changes buttons. Add, transaction, edit and delete titles are accessibility headings.
   - `DeleteExpenseDialog` keeps its details in a vertical scroll container, so the warning and 48 dp action buttons remain reachable with large text.
@@ -93,16 +103,17 @@ Rules:
   - Nothing is saved, updated or deleted automatically after a restore, and the delete confirmation is never restored.
   - A restored edit screen is checked against the database. If the expense is gone, it closes with `EXPENSE_NOT_FOUND`.
   - A new-expense save that was running when the process died is checked with a read-only query (`ExpenseDao.existsWithCreatedAt`). If it had committed, the form is cleared rather than offered again, so it cannot be saved twice.
-- **Today's date (D-019):** `ExpenseViewModel.today` is re-read on every resume (`LifecycleEventEffect` in `ExpenseRoute`), when the date picker opens, and on every save.
+- **Today's date (D-019):** `ExpenseViewModel.today` is re-read on every resume (`LifecycleEventEffect` in `MoneyTrackerApp`), when the date picker opens, and on every save.
   - The add form's default date follows it unless the user chose a date (`dateChosen`).
   - The edit form's date is never changed.
   - There is no midnight timer.
-- **Monthly spending (D-020):** `SpendingAnalyticsViewModel` is separate from expense-entry state and exposes one `SpendingAnalyticsUiState`.
+- **Monthly spending (D-020):** `SpendingAnalyticsViewModel` is separate from expense-entry state. It exposes the user-selected historical `uiState` for Analytics plus an independent `currentMonthState` for Home; both call the same range query and exact calculator.
   - It starts on the current local month. Previous/Next navigate calendar months; Next is disabled on the current month, so the UI never selects a future month.
   - On resume it re-reads today. A user viewing the old current month follows a month rollover; a deliberately selected historical month remains selected. A time-zone move that would make the selection future clamps it to the new current month.
   - Each selection subscribes to `repository.observeExpensesInRange([month start, next month start), "INR")`. Inserts, edits (including date/category/amount changes) and deletes therefore recalculate the summary without a refresh button.
   - `MonthlySpendingCalculator` produces the exact total, transaction count, category totals/counts, highest-spending category, daily average and category percentages. See **Money and dates** for arithmetic and tie rules.
-  - `MonthlySpendingSection` sits between the add form and Transactions in the existing `LazyColumn`. The month label and navigation have their own rows so they can wrap at large font sizes. Category bars also state category, amount, percentage and count in text and in a merged screen-reader description; colour is never the only signal.
+  - `MonthlySpendingSection` is hosted by the dedicated Analytics destination. The month label and navigation have their own rows so they can wrap at large font sizes. Category bars also state category, amount, percentage and count in text and in a merged screen-reader description; colour is never the only signal.
+- **Design and appearance (D-022):** static light/dark teal-and-neutral schemes, a deliberate type scale, rounded shapes and `AppSpacing` are applied through `MoneyTrackerTheme`. Critical amount text can shrink within a bounded readable range to keep exact long values on one line. At 150%+ text the global Add FAB becomes compact while retaining an explicit screen-reader label. The selected System/Light/Dark preference is stored in app-private `SharedPreferences`; system status/navigation icon appearance updates with the chosen scheme.
 - **Not yet handled:**
   - Saved form state lasts only while Android keeps the app's task. Swiping the app away from Recents or force-stopping it discards it. Other edge cases are listed in D-018.
   - Manual TalkBack and delete-dialog landscape checks are still pending (`TECHNICAL_REVIEW.md` §7).
@@ -175,7 +186,8 @@ Behaviour:
   - The domain model, parser, formatters, `CalendarDate` (checked against `java.time` for every date from year 1 to 9999, and against the JDK calendar in every time zone), the date picker's selectable-dates rule, form validation and mapper.
   - `TransactionDateTimeZoneTest`: how version-1 values behaved, and exactly which legacy values the migration's conversion can and cannot recover.
   - `ExpenseViewModel` with a `FakeExpenseDao` behind the real `ExpenseRepository`. The fake can delay or fail inserts, updates and deletes (one-shot failures, gates for in-flight writes), and records every call.
-  - `CalendarMonth`, `MonthlySpendingCalculator`, `PercentageFormatter`, aggregate `MoneyFormatter`, and `SpendingAnalyticsViewModel`: month/leap/year boundaries, current versus historical averages, rounding, deterministic ties, currency isolation, totals beyond `Long`, navigation and reactive add/edit/delete.
+  - `CalendarMonth`, `MonthlySpendingCalculator`, `PercentageFormatter`, aggregate `MoneyFormatter`, and `SpendingAnalyticsViewModel`: month/leap/year boundaries, current versus historical averages, rounding, deterministic ties, currency isolation, totals beyond `Long`, historical selection independent from Home, and reactive add/edit/delete.
+  - `AppNavigationViewModel` checks bounded Back semantics and SavedState restoration; `ThemeViewModel` checks preference forwarding.
   - `testing/MainDispatcherRule` swaps `Dispatchers.Main` for a test dispatcher (`kotlinx-coroutines-test`).
 - `app/src/androidTest/` (emulator or device). These run against the **isolated** build type, application ID `com.yatha.moneytracker.isolated` (D-014). Gradle installs and uninstalls only that app, never the real `com.yatha.moneytracker`. Run them with `gradlew.bat connectedIsolatedAndroidTest`.
   - Room DAO and repository tests on `Room.inMemoryDatabaseBuilder`.
@@ -183,7 +195,8 @@ Behaviour:
   - `TransactionDateScreenTest`: dates on screen and through the real date picker when the default time zone changes (only the test process's default; the emulator setting is not touched).
   - Compose UI tests (`ExpenseScreenTest` for adding and listing, `ExpenseManagementScreenTest` for editing and deleting), both of the stateless screen and of the real ViewModel with an in-memory database. `AccessibilityAndResponsiveScreenTest` checks a 320 dp row at 100%, 150% and 200% font scale, the maximum amount, a 200-character description, headings, radio semantics, live errors, scrolling and 48 dp action targets. They never touch real user data.
   - `MonthlySpendingSectionTest` checks loaded and empty analytics, disabled future navigation, exact text, category screen-reader descriptions, 48 dp controls, dark theme, 320 dp width and 200% font scale. `ExpenseDaoTest` checks the real SQLite month/currency query and its reactive invalidation.
-  - The expense-management suite was verified on API 24 and API 37. The analytics-extended suite (70 tests) is verified on API 37; analytics instrumentation on API 24 remains pending so the acceptance device's saved data is not disturbed.
+  - `DashboardNavigationScreenTest` checks all four destinations, Back behaviour, dedicated Add/draft preservation, dashboard/Analytics parity, reactive changes, recent ordering, search, explicit themes, headings, 48 dp navigation targets and a 320 dp/200% layout. `ProcessDeathRestorationTest` covers real-activity restoration of the selected destination as well as add/edit drafts.
+  - The expense-management suite was previously verified on API 24 and API 37. The dashboard-extended suite is verified on the dedicated Medium Phone API 37 AVD; dashboard instrumentation on API 24 remains pending so the acceptance device's regular saved data is not disturbed.
 
 ## Privacy
 - Collect the minimum data needed.

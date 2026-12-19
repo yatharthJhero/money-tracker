@@ -142,7 +142,7 @@
 ## D-012 — Edit as a full-screen state and delete via a confirmation dialog, without a Navigation library
 **Status:** Accepted (implemented 2026-11-28 on `feature/expense-management`; approved by the developer 2026-11-28)
 **Decision:**
-- **Edit** is a separate full-screen form (`EditExpenseScreen`) shown by `ExpenseRoute` whenever `ExpenseViewModel.editState` is non-null. System Back is mapped to Cancel with `BackHandler`, which comes from `activity-compose` and is already a dependency.
+- **Edit** is a separate full-screen form (`EditExpenseScreen`) shown whenever `ExpenseViewModel.editState` is non-null. System Back is mapped to Cancel with `BackHandler`, which comes from `activity-compose` and is already a dependency. The original `ExpenseRoute` host was replaced by `MoneyTrackerApp` in D-021; edit-state ownership did not change.
 - **Delete** asks for confirmation in a Material 3 `AlertDialog`. The dialog shows the amount, category, date and description.
 - The add form, the edit form and the pending delete are separate pieces of state in the same `ExpenseViewModel`. Opening, saving or cancelling an edit therefore never changes an unfinished new expense.
 - Feedback from all three flows goes through one `message` flow and one snackbar (`ExpenseMessage`). This replaces the earlier `ExpenseFormState.message`.
@@ -325,7 +325,7 @@ The dependency was therefore removed again. Instead, `MigrationTest` builds a ve
 
   It never changes the edit form: that date belongs to the expense.
 - `refreshToday()` is called:
-  - from `ExpenseRoute` on every resume, with `LifecycleEventEffect(ON_RESUME)` (needs Lifecycle 2.7+, D-017);
+  - from the UI host (`ExpenseRoute` originally, `MoneyTrackerApp` after D-021) on every resume, with `LifecycleEventEffect(ON_RESUME)` (needs Lifecycle 2.7+, D-017);
   - when the date picker opens. Otherwise, after midnight in the foreground, the picker would refuse the new day while saving accepts it.
 - The picker's latest date is `latestAllowedDate(today, existingDate)`. Validation uses the same function, and the picker no longer reads the system clock itself.
 - Each save also re-reads today, for validation, and publishes it.
@@ -340,7 +340,7 @@ The dependency was therefore removed again. Instead, `MigrationTest` builds a ve
 **Status:** Accepted by the developer and implemented on `feature/spending-analytics` (2026-12-18).
 
 **Decision:**
-- Analytics remains on the one existing screen, between the add form and Transactions. It has a separate `SpendingAnalyticsViewModel`; no Navigation or chart dependency is added.
+- The calculation has a separate `SpendingAnalyticsViewModel`; no chart dependency is added. Its original placement on the single screen was superseded by the dedicated Home/Analytics presentation in D-021, without changing the calculator or Room query.
 - A month is `[CalendarMonth.startEpochDay, CalendarMonth.endEpochDayExclusive)`. Room filters by epoch day and explicit currency (`INR`) and emits matching rows whenever the table changes.
 - Room deliberately does **not** calculate `SUM(amount_minor)`. SQLite integer SUM can overflow. The domain calculator sums stored `Long` values into `BigInteger`, so even a valid database whose combined total exceeds `Long.MAX_VALUE` remains exact.
 - Current-month daily average divides by today's day of month; historical months divide by every calendar day in that month (including 29 February). Division rounds to the nearest paise, half up.
@@ -352,3 +352,31 @@ The dependency was therefore removed again. Instead, `MigrationTest` builds a ve
 **Why:** this keeps financial calculations deterministic and testable on API 24, reacts to every existing write path, preserves future multi-currency separation, adds no cost or network path, and avoids an otherwise real database overflow failure.
 
 **Revisit if:** the app adds income, currency selection/conversion, user-configurable month boundaries, or very large imported datasets where streaming every row in a month needs a different exact aggregation strategy.
+
+## D-021 — Use bounded saved state for four peer destinations, not Navigation Compose
+**Status:** Accepted by the developer and finalized on `feature/dashboard-navigation` (2026-12-19).
+
+**Decision:**
+- Home, Transactions, Analytics and Settings are four peer destinations owned by `AppNavigationViewModel`. The selected enum is persisted in `SavedStateHandle`.
+- Add expense is one saved overlay flag; Edit remains the existing `ExpenseViewModel` full-screen state. A destination selection closes Add. No operation is automatically replayed after restoration.
+- Back closes Add/Edit, then returns any non-Home primary destination to Home. Selecting peer destinations replaces state, so duplicate destinations and unbounded stack growth are impossible.
+- `MainActivity` creates one process-wide Room database and repository and shares the existing expense/analytics ViewModels across every destination.
+- AndroidX Navigation Compose is not added. The app has no deep links, nested graphs, typed route arguments or independent destination stacks; an enum plus two saved values fully describes the required navigation state.
+
+**Why:** this meets rotation/process restoration and Android Back requirements with less route plumbing, no new dependency and no risk of constructing duplicate repositories. Navigation Compose becomes valuable only when actual graph complexity appears.
+
+**Revisit if:** automatic transaction review introduces deep links, route arguments, nested review flows, or multiple independent back stacks.
+
+## D-022 — Persist a fixed local appearance preference with SharedPreferences
+**Status:** Accepted by the developer and finalized on `feature/dashboard-navigation` (2026-12-19).
+
+**Decision:**
+- The app provides System default, Light and Dark choices. One enum name is stored in app-private `SharedPreferences`; an absent or unknown value safely falls back to System.
+- DataStore is not added for one synchronous, tiny preference. `ThemePreferenceRepository` keeps storage behind an interface and exposes a `StateFlow`, so a future migration remains localized.
+- The Compose theme uses stable finance-oriented teal, restrained gold and neutral surfaces rather than wallpaper-dependent dynamic colour. System default follows system light/dark mode, not system accent colours.
+- Typography, shapes and spacing are reusable tokens. Category and destination icons are drawn with native Compose Canvas; no icon, chart or design-system dependency is introduced.
+- Edge-to-edge status/navigation icon brightness changes with the selected theme, including an in-app runtime switch.
+
+**Why:** the setting is functional offline, survives process/app restarts, costs ₹0, transmits nothing and avoids a library that would not yet earn its complexity.
+
+**Revisit if:** settings expand into a larger typed/preferences schema, require transactional updates, or need observable cross-process storage.

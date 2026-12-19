@@ -11,9 +11,11 @@ import com.yatha.moneytracker.domain.model.Expense
 import com.yatha.moneytracker.domain.time.CalendarDate
 import com.yatha.moneytracker.domain.time.CalendarMonth
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
@@ -38,7 +40,27 @@ class SpendingAnalyticsViewModel(
         readToday().let { today -> SelectedPeriod(CalendarMonth.from(today), today) },
     )
 
-    val uiState: StateFlow<SpendingAnalyticsUiState> = selectedPeriod.flatMapLatest { period ->
+    val uiState: StateFlow<SpendingAnalyticsUiState> = selectedPeriod.flatMapLatest(::observePeriod)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = initialState(),
+        )
+
+    /** Current-month analytics for Home, independent of the month selected on Analytics. */
+    val currentMonthState: StateFlow<SpendingAnalyticsUiState> = selectedPeriod
+        .map { period: SelectedPeriod -> period.today }
+        .distinctUntilChanged()
+        .flatMapLatest { today: CalendarDate ->
+            observePeriod(SelectedPeriod(CalendarMonth.from(today), today))
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = initialState(),
+        )
+
+    private fun observePeriod(period: SelectedPeriod): Flow<SpendingAnalyticsUiState> =
         repository.observeExpensesInRange(
             startEpochDayInclusive = period.month.startEpochDay,
             endEpochDayExclusive = period.month.endEpochDayExclusive,
@@ -63,11 +85,6 @@ class SpendingAnalyticsViewModel(
                 content = content,
             )
         }
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-        initialValue = initialState(),
-    )
 
     fun showPreviousMonth() {
         selectedPeriod.value.let { period ->
