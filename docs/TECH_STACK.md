@@ -38,6 +38,12 @@ Dashboard/navigation and appearance also add **no dependency** (D-021, D-022):
 - Destination/category glyphs and spending bars use Compose Canvas instead of an icon/chart library.
 - Light/dark colours, typography, shapes and spacing are project-owned Compose tokens.
 
+The transaction-detection foundation also adds **no dependency** (D-023, D-024):
+- Parser, candidate and duplicate rules are plain Kotlin/JDK code under `domain/detection`.
+- Exact amounts reuse `RupeeAmountParser`; identity/fingerprint minimization uses the platform JDK `SHA-256` implementation.
+- JUnit 4 synthetic fixtures exercise it on the JVM. No real notification payload or payment-app SDK is used.
+- There is no notification-listener service, manifest permission/service entry, Room change, backend, network classifier or SMS dependency.
+
 Notes:
 - `lifecycle-viewmodel-ktx` and `lifecycle-runtime-compose` were added explicitly on 2026-11-28, because the app now imports them directly. They were already on the runtime classpath at 2.9.4 through Compose, so no shipped version changed (D-010). *Correction (2026-11-28 review):* the compile classpath had resolved them to 2.8.7 while the catalog said 2.6.1. **Aligned on 2026-11-28 (D-017):** Core KTX, Activity Compose and Lifecycle are now declared at the versions already shipped, and `lifecycle-viewmodel-savedstate` is declared explicitly. A before/after resolution of all 174 configurations showed no runtime classpath change.
 - Why Room 2.8.5 and KSP 2.3.6, and when to change them, is in D-006. In short, KSP must be 2.3.1+ for AGP 9 built-in Kotlin, and KSP 2.3.7+ targets Kotlin 2.3.20+, which this project does not use yet.
@@ -58,7 +64,7 @@ Notes:
 
 ## Services
 
-None. There is no backend, cloud database, telemetry/product-analytics service, crash reporting, or paid API. The in-app spending summary is calculated locally and is not telemetry. Financial data does not leave the device by default; the database is excluded from cloud backup (D-007).
+None. There is no active Android service, backend, cloud database, telemetry/product-analytics service, crash reporting, or paid API. `NotificationListenerService` is research/proposed work only and is not declared. The in-app spending summary is calculated locally and is not telemetry. Financial data does not leave the device by default; the database is excluded from cloud backup (D-007).
 
 ## Useful commands (Windows, project root)
 

@@ -25,7 +25,7 @@ ExpenseDao (Room) ── SQLite file money_tracker.db (app-private storage)
 
 Money calculations, parsing, validation and date conversion are plain Kotlin functions that are unit-tested without Android.
 
-**Implemented so far:** a four-destination dashboard experience, dedicated add/edit surfaces, searchable transactions, local appearance settings, add/list/edit/delete with confirmation, and reactive monthly INR analytics, all backed by one Room database and repository.
+**Implemented so far:** a four-destination dashboard experience, dedicated add/edit surfaces, searchable transactions, local appearance settings, add/list/edit/delete with confirmation, and reactive monthly INR analytics, all backed by one Room database and repository. A separate pure Kotlin transaction-detection foundation classifies fictional structured notification input and assesses duplicates; it has no Android listener, persistence or expense-write path.
 
 ## Package layout
 
@@ -35,6 +35,7 @@ com.yatha.moneytracker
 ├── domain/
 │   ├── model/          Expense, ExpenseCategory
 │   ├── analytics/      Exact monthly/category aggregation and percentage formatting
+│   ├── detection/      Synthetic-only notification parser, candidates, source registry, deduplication
 │   ├── money/          RupeeAmountParser; MoneyFormatter (Long/BigInteger paise -> display text)
 │   └── time/           CalendarDate and CalendarMonth (API 24-safe calendar values)
 ├── data/
@@ -53,9 +54,29 @@ com.yatha.moneytracker
 ```
 
 Rules:
-- `domain` has no Android, Room or UI imports. Only `java.util` / `java.math` and Kotlin are used.
+- `domain` has no Android, Room or UI imports. It uses only Kotlin and JDK/Android-runtime primitives (`java.util`, `java.math`, `java.security`).
 - Room annotations and `ExpenseEntity` stay inside `data/local`. Outside the data layer, code sees only domain `Expense` objects.
 - There is no dependency-injection framework (D-010). `MainActivity` creates one process-wide Room database, one shared repository, and the expense, analytics, navigation and theme ViewModels with explicit factories. No destination creates another database or repository.
+
+## Transaction-detection domain foundation
+
+This branch adds only an offline domain boundary (D-023; full research in `TRANSACTION_DETECTION.md`):
+
+```text
+PaymentNotificationInput (ephemeral raw fields)
+    -> PaymentSourceRegistry (four identity-verified packages; formats synthetic-only)
+    -> TransactionNotificationParser
+         -> Candidate / Ambiguous(reason) / Unrecognized(reason)
+    -> TransactionDuplicateDetector (pairwise, no mutation)
+         -> Definite duplicate / Possible duplicate / Distinct
+```
+
+- `PaymentNotificationInput` can represent package, title, text, expanded text, post/receipt time and notification id/key without importing Android classes.
+- The parser rejects authentication secrets, promotions, balances, malformed/unsafe amounts and ambiguous classifications before returning a candidate. Money stays a positive `Long` number of paise and is parsed exactly through `RupeeAmountParser`.
+- A `TransactionCandidate` contains only normalized minimum fields plus SHA-256 identity/fingerprint values. It is not an `Expense`, its initial review state is `NEEDS_REVIEW`, and only a successful outgoing classification is a potential expense.
+- Notification receipt time, actual transaction time and transaction calendar date are separate. Current synthetic patterns know only receipt time; the other fields remain null. The analytics date is chosen/confirmed only when an expense is eventually created.
+- Duplicate evidence follows D-024: a notification identity or consistent source-scoped reference can be definite; nearby matching structured details or cross-source references are only possible; amount alone is never enough.
+- There is no service declaration, notification-access request, listener callback, Room entity/migration, raw notification log/store, UI review flow or automatic expense insertion.
 
 ## UI layer
 
@@ -184,6 +205,7 @@ Behaviour:
 ## Testing layout
 - `app/src/test/` (JVM, no device):
   - The domain model, parser, formatters, `CalendarDate` (checked against `java.time` for every date from year 1 to 9999, and against the JDK calendar in every time zone), the date picker's selectable-dates rule, form validation and mapper.
+  - Transaction detection uses fictional fixtures only: exact/grouped amounts, merchant/reference extraction, every status/direction, balance/promotion/secret rejection, ambiguity, source allowlisting, replay/update/reference/near-match duplicate rules and legitimate repeated payments.
   - `TransactionDateTimeZoneTest`: how version-1 values behaved, and exactly which legacy values the migration's conversion can and cannot recover.
   - `ExpenseViewModel` with a `FakeExpenseDao` behind the real `ExpenseRepository`. The fake can delay or fail inserts, updates and deletes (one-shot failures, gates for in-flight writes), and records every call.
   - `CalendarMonth`, `MonthlySpendingCalculator`, `PercentageFormatter`, aggregate `MoneyFormatter`, and `SpendingAnalyticsViewModel`: month/leap/year boundaries, current versus historical averages, rounding, deterministic ties, currency isolation, totals beyond `Long`, historical selection independent from Home, and reactive add/edit/delete.

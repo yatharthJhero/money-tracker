@@ -409,4 +409,20 @@ The app now has its first user-facing feature: add an expense and see it in the 
 - [x] Visual verification on the isolated API 37 app captured Home, Transactions, Add, Analytics, Settings, Dark, 200% text and a true empty dashboard under `artifacts/screenshots/dashboard-navigation/`. Confirmed defects fixed during review: duplicate Home empty-state actions, dark system-bar icon contrast and extended-FAB overlap at large text.
 - [x] Restored emulator font scale to 1.0 and left a clean, functioning `com.yatha.moneytracker.isolated` installed and launched. The regular `com.yatha.moneytracker` package was never modified, cleared, uninstalled or migrated.
 - [ ] Still requires developer/manual verification: physical TalkBack speech/focus order; landscape at large font; API 24 light/dark/large-text dashboard use; historical/empty Analytics navigation; full manual edit/delete pass through both lists.
-- [x] Cost introduced: **₹0**. The developer approved finalization with commit message `feat: implement dashboard navigation and application design system`; commit/push results are reported in the development handoff after completion.
+- [x] Cost introduced: **₹0**. Finalized as **`a3b93bc`** with exact message `feat: implement dashboard navigation and application design system`, pushed to `origin/feature/dashboard-navigation`, then branched `feature/transaction-detection-foundation` from that commit. `main` was not modified.
+
+## 2026-12-19 — Transaction-detection foundation (branch `feature/transaction-detection-foundation`)
+- [x] Researched current official Android notification-listener requirements from API 24 onward: manifest/system binding, explicit Settings grant/revoke, callback threading, reconnect/background constraints, restricted settings, Android 15+ OTP redaction and Play user-data/permissions obligations.
+- [x] Verified the Google Play package identities for Google Pay India, PhonePe, Paytm and CRED. Notification formats remain unverified, so profiles are explicitly synthetic-only. No bank package or notification format was guessed.
+- [x] Added pure Kotlin structured input, conservative allowlist and deterministic parser:
+  - exact positive INR paise, whole/decimal/Indian-grouped amounts and existing maximum;
+  - outgoing/incoming plus successful/failed/pending/refund/reversal classification;
+  - optional merchant/reference only when explicit;
+  - explicit ambiguous/unrecognized reasons for multiple values, missing/conflicting state, unsupported sources, malformed values, balances, promotions and authentication secrets.
+- [x] Added a privacy-minimized candidate separate from `Expense`: hashed notification identity, structured fingerprint, review/eligibility state and distinct receipt/actual/date semantics. No raw notification text/key is retained and no candidate creates an expense.
+- [x] Added side-effect-free duplicate assessment: replay vs update, consistent source-scoped reference as definite, cross-source/reference conflicts/nearby matching details as possible, and amount-only/out-of-window matches as distinct.
+- [x] Added **34 fictional JVM tests** for parser/source/dedup behavior. Final complete JVM suite: **245/245 passed** across 22 classes; 0 failures/errors/skips.
+- [x] Documented research, synthetic grammar, privacy safeguards, limitations, proposed schema/atomicity and safe next steps in `TRANSACTION_DETECTION.md`, plus D-023/D-024 and architecture/roadmap/stack updates.
+- [x] Final build verification: `assembleDebug testDebugUnitTest lintDebug --rerun-tasks` — **BUILD SUCCESSFUL** in 1m 7s; lint **0 errors, 10 existing dependency/tooling warnings**; no detection-code warning.
+- [x] No isolated device run was needed for the Android-independent domain change, and no device was connected when checked. The API 24 acceptance installation/data was not installed over, uninstalled, cleared or migrated.
+- [x] No dependency, permission, Android service, manifest, network, SMS, Room schema or regular-app/device-data change. Cost introduced: **₹0**.

@@ -11,6 +11,7 @@
 - [x] Four-destination app shell: Home dashboard, searchable Transactions, dedicated Analytics and functional Settings, with bounded saved-state navigation (D-021)
 - [x] Dedicated Add/Edit experiences and real-data dashboard with top categories and five recent expenses
 - [x] Finance-oriented responsive design system plus persisted System/Light/Dark appearance (D-022)
+- [x] Pure Kotlin transaction-detection foundation: synthetic-only parser, separate review candidate, conservative source registry and duplicate evidence rules (D-023, D-024)
 - [x] Time-zone-independent transaction dates: epoch day, database version 2 with a non-destructive migration (D-015; see `TRANSACTION_DATES.md`)
 - [x] Policy for version-1 dates the migration cannot recover (D-016: UTC date, limitations documented)
 - [ ] Upgrade the regular installation (separate approval; run the read-only count in `TRANSACTION_DATES.md` §7 first)
@@ -33,12 +34,15 @@
 - [ ] Test with a few students and working professionals
 - [ ] Observe where people struggle
 - [x] Improve dashboard/transaction empty states while preserving edit/delete access
-- [ ] Design the next transaction-source milestone: manual vs detected source, review state, duplicate policy and permission explanation; do not request notification access yet
+- [x] Design detected-vs-manual separation, review state and duplicate policy without requesting notification access (`TRANSACTION_DETECTION.md`)
+- [ ] Validate consent/disclosure wording, privacy policy and Data Safety plan before adding any listener component
+- [ ] Obtain consented, manually redacted notification-format evidence per source/version/locale; package identity alone is not compatibility
+- [ ] Separately approve a non-destructive Room migration and review-queue UI; no candidate may silently create an expense
 - [ ] CSV export / import only if user need supports it
 
 ## Later — Evidence-dependent
 - [ ] Statement import
-- [ ] Android notification capture (opt-in, best-effort, privacy-reviewed)
+- [ ] Android notification capture (explicitly opt-in, best-effort, privacy-reviewed; service not implemented yet)
 - [ ] Merchant normalization and categorization assistance
 - [ ] Recurring-payment indicators
 - [ ] Plain-language insights

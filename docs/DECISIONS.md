@@ -380,3 +380,36 @@ The dependency was therefore removed again. Instead, `MigrationTest` builds a ve
 **Why:** the setting is functional offline, survives process/app restarts, costs ₹0, transmits nothing and avoids a library that would not yet earn its complexity.
 
 **Revisit if:** settings expand into a larger typed/preferences schema, require transactional updates, or need observable cross-process storage.
+
+## D-023 — Detection produces review candidates, never expenses
+**Status:** Implemented as a domain-only foundation on `feature/transaction-detection-foundation` (2026-12-19); no Android listener or persistence has been approved.
+
+**Decision:**
+- `TransactionNotificationParser` accepts a structured, Android-independent input and returns exactly one of `Candidate`, `Ambiguous(reason)` or `Unrecognized(reason)`.
+- A `TransactionCandidate` is a separate model, not an `Expense`. Its default is `NEEDS_REVIEW`. Successful outgoing notifications are only `POTENTIAL_EXPENSE`; incoming, refund and reversal classifications are `NOT_AN_EXPENSE`; failed/pending are `UNSETTLED`.
+- Receipt/post time is separate from actual transaction time and calendar date. Current parsing never substitutes receipt time for either missing value. The analytics calendar date belongs to the later confirmation flow.
+- Source package identity and notification-format evidence are separate. Google Pay, PhonePe, Paytm and CRED package names are checked against official Play listings, but every active rule is explicitly `SYNTHETIC_FIXTURES_ONLY`. No bank source is guessed.
+- Raw notification text/key is not retained in a result. Authentication-secret, promotion and balance wording is rejected before classification. Amounts use exact paise arithmetic and the existing maximum.
+
+**Why:** notifications are an untrusted, mutable presentation surface. A confident-looking rule is not evidence of settlement, correct category, transaction time or real-source compatibility. Mandatory review prevents uncertain input from silently changing financial records.
+
+**Rejected for this milestone:** active `NotificationListenerService`, notification-access request, SMS ingestion, cloud/AI classification, raw-payload storage, direct Room writes and automatic candidate-to-expense conversion.
+
+**Revisit if:** source-specific, consented and redacted evidence establishes a stable contract and a reviewed persistence/UI design is separately approved. Even then, user confirmation remains the default unless product evidence justifies a narrower safe automation.
+
+## D-024 — Duplicate decisions use an evidence hierarchy
+**Status:** Implemented as pure pairwise domain logic on `feature/transaction-detection-foundation` (2026-12-19); persistent enforcement is proposed, not implemented.
+
+**Decision:**
+- Same hashed notification identity is definite: an unchanged fingerprint is a replay; changed structured fields are an update to the same notification.
+- Same source-scoped normalized reference is definite only when amount, currency and direction remain consistent. Conflicting core fields become possible, not definite.
+- The same reference across sources is only possible evidence because reference namespaces/equivalence are not verified.
+- Without a reference, same amount/currency/direction plus the same known normalized merchant within 10 minutes is possible. It is never automatically merged.
+- Matching amount alone is always insufficient. Matching details outside the window remain distinct so legitimate repeated payments survive.
+- The detector is side-effect free: it does not insert, update, merge or delete candidates or expenses.
+
+**Why:** false merging loses real financial events and is harder to repair than asking for review. Notification identity is the only direct delivery/update identity in the current input; other clues have different strengths.
+
+**Future atomicity requirement:** a separately approved Room migration should enforce a source/notification-identity unique key and, only for verified reference rules, a source/reference-hash unique key. Ingestion/upsert, duplicate flagging and later confirmation must each use transactions so process death/reconnect cannot bypass idempotency. See `TRANSACTION_DETECTION.md`.
+
+**Revisit if:** verified sources demonstrate globally shared rail references, merchant canonicalization becomes reliable, or user research supports changing the possible-duplicate time window.
