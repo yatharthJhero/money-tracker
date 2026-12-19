@@ -23,6 +23,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -55,6 +56,9 @@ import com.yatha.moneytracker.ui.settings.SettingsScreenTags
 import com.yatha.moneytracker.ui.settings.ThemePreference
 import com.yatha.moneytracker.ui.settings.ThemePreferenceRepository
 import com.yatha.moneytracker.ui.settings.ThemeViewModel
+import com.yatha.moneytracker.ui.settings.NotificationAccessViewModel
+import com.yatha.moneytracker.notifications.NotificationAccessStatus
+import com.yatha.moneytracker.notifications.NotificationAccessStatusReader
 import com.yatha.moneytracker.ui.theme.DarkBackground
 import com.yatha.moneytracker.ui.theme.LightBackground
 import com.yatha.moneytracker.ui.theme.MoneyTrackerTheme
@@ -92,6 +96,9 @@ class DashboardNavigationScreenTest {
     private lateinit var navigationViewModel: AppNavigationViewModel
     private lateinit var themeRepository: FakeThemeRepository
     private lateinit var themeViewModel: ThemeViewModel
+    private lateinit var notificationAccessReader: FakeNotificationAccessReader
+    private lateinit var notificationAccessViewModel: NotificationAccessViewModel
+    private var notificationSettingsOpenCount = 0
     private val observedBackground = AtomicReference(Color.Unspecified)
 
     @Before
@@ -103,6 +110,9 @@ class DashboardNavigationScreenTest {
         navigationViewModel = AppNavigationViewModel()
         themeRepository = FakeThemeRepository()
         themeViewModel = ThemeViewModel(themeRepository)
+        notificationAccessReader = FakeNotificationAccessReader()
+        notificationAccessViewModel = NotificationAccessViewModel(notificationAccessReader)
+        notificationSettingsOpenCount = 0
     }
 
     @After
@@ -128,6 +138,11 @@ class DashboardNavigationScreenTest {
                             analyticsViewModel = analyticsViewModel,
                             navigationViewModel = navigationViewModel,
                             themeViewModel = themeViewModel,
+                            notificationAccessViewModel = notificationAccessViewModel,
+                            onOpenNotificationAccessSettings = {
+                                notificationSettingsOpenCount += 1
+                                true
+                            },
                             modifier = if (width == null) {
                                 Modifier.fillMaxSize()
                             } else {
@@ -286,6 +301,26 @@ class DashboardNavigationScreenTest {
     }
 
     @Test
+    fun notificationAccessRequiresDisclosureAndAffirmativeAction() {
+        showApp(fontScale = 2f, width = 320.dp)
+        composeRule.onNodeWithTag(AppNavigationTags.destination(AppDestination.SETTINGS)).performClick()
+        composeRule.onNodeWithTag(SettingsScreenTags.SCREEN).performScrollToNode(
+            hasTestTag(SettingsScreenTags.NOTIFICATION_ACCESS_ACTION),
+        )
+        composeRule.onNodeWithTag(SettingsScreenTags.NOTIFICATION_ACCESS_STATUS)
+            .assertTextContains("Not enabled")
+
+        composeRule.onNodeWithTag(SettingsScreenTags.NOTIFICATION_ACCESS_ACTION).performClick()
+        composeRule.onNodeWithTag(SettingsScreenTags.NOTIFICATION_DISCLOSURE).assertIsDisplayed()
+        composeRule.onNodeWithTag(SettingsScreenTags.NOTIFICATION_DISCLOSURE_CANCEL).performClick()
+        assertEquals(0, notificationSettingsOpenCount)
+
+        composeRule.onNodeWithTag(SettingsScreenTags.NOTIFICATION_ACCESS_ACTION).performClick()
+        composeRule.onNodeWithTag(SettingsScreenTags.NOTIFICATION_DISCLOSURE_AGREE).performClick()
+        assertEquals(1, notificationSettingsOpenCount)
+    }
+
+    @Test
     fun narrowLayoutAt200PercentText_keepsDashboardAndPrimaryNavigationAccessible() {
         addExpense(99_999_999_999L, "Maximum supported expense", ExpenseCategory.EDUCATION)
         showApp(fontScale = 2f, width = 320.dp)
@@ -312,5 +347,11 @@ class DashboardNavigationScreenTest {
         override fun setPreference(preference: ThemePreference) {
             state.value = preference
         }
+    }
+
+    private class FakeNotificationAccessReader(
+        var status: NotificationAccessStatus = NotificationAccessStatus.NOT_GRANTED,
+    ) : NotificationAccessStatusReader {
+        override fun readStatus(): NotificationAccessStatus = status
     }
 }

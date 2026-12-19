@@ -43,6 +43,7 @@ import com.yatha.moneytracker.ui.expense.textRes
 import com.yatha.moneytracker.ui.home.HomeScreen
 import com.yatha.moneytracker.ui.settings.SettingsScreen
 import com.yatha.moneytracker.ui.settings.ThemeViewModel
+import com.yatha.moneytracker.ui.settings.NotificationAccessViewModel
 import com.yatha.moneytracker.ui.transactions.TransactionsScreen
 import kotlinx.coroutines.launch
 
@@ -59,6 +60,8 @@ fun MoneyTrackerApp(
     analyticsViewModel: SpendingAnalyticsViewModel,
     navigationViewModel: AppNavigationViewModel,
     themeViewModel: ThemeViewModel,
+    notificationAccessViewModel: NotificationAccessViewModel,
+    onOpenNotificationAccessSettings: () -> Boolean,
     modifier: Modifier = Modifier,
 ) {
     val form by expenseViewModel.formState.collectAsStateWithLifecycle()
@@ -71,11 +74,13 @@ fun MoneyTrackerApp(
     val currentAnalytics by analyticsViewModel.currentMonthState.collectAsStateWithLifecycle()
     val navigation by navigationViewModel.state.collectAsStateWithLifecycle()
     val themePreference by themeViewModel.preference.collectAsStateWithLifecycle()
+    val notificationAccess by notificationAccessViewModel.state.collectAsStateWithLifecycle()
     val useCompactFab = LocalDensity.current.fontScale >= 1.5f
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         expenseViewModel.refreshToday()
         analyticsViewModel.refreshToday()
+        notificationAccessViewModel.refresh()
     }
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -181,6 +186,8 @@ fun MoneyTrackerApp(
                     AppDestination.SETTINGS -> SettingsScreen(
                         preference = themePreference,
                         onThemeSelected = themeViewModel::select,
+                        notificationAccess = notificationAccess,
+                        onOpenNotificationAccessSettings = onOpenNotificationAccessSettings,
                         contentPadding = contentPadding,
                     )
                 }

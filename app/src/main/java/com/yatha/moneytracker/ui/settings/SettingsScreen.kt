@@ -10,28 +10,46 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.yatha.moneytracker.R
+import com.yatha.moneytracker.notifications.NotificationAccessStatus
 import com.yatha.moneytracker.ui.components.AppCard
 import com.yatha.moneytracker.ui.components.SectionHeader
 import com.yatha.moneytracker.ui.theme.AppSpacing
 
 object SettingsScreenTags {
     const val SCREEN = "settings_screen"
+    const val NOTIFICATION_ACCESS_CARD = "notification_access_card"
+    const val NOTIFICATION_ACCESS_STATUS = "notification_access_status"
+    const val NOTIFICATION_ACCESS_ACTION = "notification_access_action"
+    const val NOTIFICATION_DISCLOSURE = "notification_access_disclosure"
+    const val NOTIFICATION_DISCLOSURE_AGREE = "notification_access_disclosure_agree"
+    const val NOTIFICATION_DISCLOSURE_CANCEL = "notification_access_disclosure_cancel"
     fun theme(preference: ThemePreference) = "theme_${preference.name}"
 }
 
@@ -39,10 +57,14 @@ object SettingsScreenTags {
 fun SettingsScreen(
     preference: ThemePreference,
     onThemeSelected: (ThemePreference) -> Unit,
+    notificationAccess: NotificationAccessUiState,
+    onOpenNotificationAccessSettings: () -> Boolean,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    var showNotificationDisclosure by rememberSaveable { mutableStateOf(false) }
+    var settingsUnavailable by rememberSaveable { mutableStateOf(false) }
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
@@ -94,6 +116,80 @@ fun SettingsScreen(
                 }
             }
         }
+        item(key = "notification_access_header") {
+            SectionHeader(stringResource(R.string.settings_notification_access))
+        }
+        item(key = "notification_access") {
+            AppCard(
+                Modifier
+                    .fillMaxWidth()
+                    .testTag(SettingsScreenTags.NOTIFICATION_ACCESS_CARD),
+            ) {
+                Text(
+                    text = stringResource(R.string.notification_access_title),
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                val statusText = when (notificationAccess.status) {
+                    NotificationAccessStatus.GRANTED -> stringResource(R.string.notification_access_enabled)
+                    NotificationAccessStatus.NOT_GRANTED -> stringResource(R.string.notification_access_not_enabled)
+                    NotificationAccessStatus.UNAVAILABLE -> stringResource(R.string.notification_access_status_unavailable)
+                }
+                Text(
+                    text = statusText,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (notificationAccess.status == NotificationAccessStatus.GRANTED) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier
+                        .semantics { liveRegion = LiveRegionMode.Polite }
+                        .testTag(SettingsScreenTags.NOTIFICATION_ACCESS_STATUS),
+                )
+                Text(
+                    text = stringResource(R.string.notification_access_explanation),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = stringResource(R.string.notification_access_synthetic_boundary),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = stringResource(R.string.notification_access_instructions),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                if (settingsUnavailable) {
+                    Text(
+                        text = stringResource(R.string.notification_access_settings_unavailable),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                Button(
+                    onClick = {
+                        settingsUnavailable = false
+                        if (notificationAccess.status == NotificationAccessStatus.GRANTED) {
+                            settingsUnavailable = !onOpenNotificationAccessSettings()
+                        } else {
+                            showNotificationDisclosure = true
+                        }
+                    },
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag(SettingsScreenTags.NOTIFICATION_ACCESS_ACTION),
+                ) {
+                    Text(
+                        if (notificationAccess.status == NotificationAccessStatus.GRANTED) {
+                            stringResource(R.string.notification_access_manage)
+                        } else {
+                            stringResource(R.string.notification_access_review)
+                        },
+                    )
+                }
+            }
+        }
         item(key = "privacy_header") { SectionHeader(stringResource(R.string.settings_privacy)) }
         item(key = "privacy") {
             AppCard(Modifier.fillMaxWidth()) {
@@ -115,6 +211,45 @@ fun SettingsScreen(
                 Text(stringResource(R.string.settings_purpose), style = MaterialTheme.typography.bodyLarge)
             }
         }
+    }
+
+    if (showNotificationDisclosure) {
+        AlertDialog(
+            onDismissRequest = { showNotificationDisclosure = false },
+            title = { Text(stringResource(R.string.notification_disclosure_title)) },
+            text = {
+                Text(
+                    text = stringResource(R.string.notification_disclosure_body),
+                    modifier = Modifier
+                        .heightIn(max = 320.dp)
+                        .verticalScroll(rememberScrollState()),
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showNotificationDisclosure = false
+                        settingsUnavailable = !onOpenNotificationAccessSettings()
+                    },
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag(SettingsScreenTags.NOTIFICATION_DISCLOSURE_AGREE),
+                ) {
+                    Text(stringResource(R.string.notification_disclosure_agree))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showNotificationDisclosure = false },
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag(SettingsScreenTags.NOTIFICATION_DISCLOSURE_CANCEL),
+                ) {
+                    Text(stringResource(R.string.notification_disclosure_cancel))
+                }
+            },
+            modifier = Modifier.testTag(SettingsScreenTags.NOTIFICATION_DISCLOSURE),
+        )
     }
 }
 

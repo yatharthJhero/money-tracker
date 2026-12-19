@@ -426,3 +426,20 @@ The app now has its first user-facing feature: add an expense and see it in the 
 - [x] Final build verification: `assembleDebug testDebugUnitTest lintDebug --rerun-tasks` — **BUILD SUCCESSFUL** in 1m 7s; lint **0 errors, 10 existing dependency/tooling warnings**; no detection-code warning.
 - [x] No isolated device run was needed for the Android-independent domain change, and no device was connected when checked. The API 24 acceptance installation/data was not installed over, uninstalled, cleared or migrated.
 - [x] No dependency, permission, Android service, manifest, network, SMS, Room schema or regular-app/device-data change. Cost introduced: **₹0**.
+- [x] Reverified **245/245** JVM tests, finalized as **`a857070`** with exact message `feat: implement privacy-first transaction detection foundation`, pushed `feature/transaction-detection-foundation`, and created `feature/notification-listener-integration` from that commit. `main` was not modified.
+
+## 2026-12-19 — Notification-listener integration (branch `feature/notification-listener-integration`)
+- [x] Rechecked current official Android and Google Play sources for listener binding/lifecycle, API 24+ main-thread callbacks, access/revocation status, Settings destinations, disconnect/rebind rules, bound-service background behavior, Android 13 restricted settings, Android 15+ OTP redaction and sensitive financial-data disclosure/consent.
+- [x] Added a minimal `NotificationListenerService` protected by `BIND_NOTIFICATION_LISTENER_SERVICE`; no SMS, Accessibility, sensitive-notification, `INTERNET` or notification-posting permission was added.
+- [x] Enforced a closed production format gate before extras are read. All current Google Pay/PhonePe/Paytm/CRED identities remain synthetic-only, so the production service currently extracts no payment title/text and detects no real payment.
+- [x] Added a bounded Android-to-domain adapter: at most 2,000 characters per eligible text field, a 32-snapshot oldest-drop queue, one `Dispatchers.Default` consumer, 256 hash-only delivery identities, exact replay suppression, changed-content updates and service-owned cancellation.
+- [x] Added connection/disconnection/destroy state and conditional rebind: no callbacks are accepted while disconnected; rebind is requested only if access still appears granted; revocation makes no rebind request.
+- [x] Added Settings disclosure/status UX matching the design system:
+  - explicitly says Android access covers notifications from all apps, not only payments;
+  - explains on-device filtering, no server/raw storage/automatic expense and current synthetic-only behavior;
+  - requires **Agree and open settings** after a dedicated disclosure; **Not now**, Back and dismissal do not launch Settings;
+  - provides Enabled/Not enabled/Couldn't check state, manage/revoke instructions, Android 13 sideload warning, API 30 detail intent plus list fallback and resume refresh.
+- [x] Added **17 JVM tests** for production/synthetic isolation, source filtering, structured mapping, missing/malformed data, OTP/credential rejection, replay/update behavior, asynchronous/cancelled work, lifecycle/rebind and denial/grant/revocation/unavailable status. Current complete suite: **262/262 passed**.
+- [x] Extended the isolated Compose test source for disclosure/cancel/affirmative launch at 320 dp and 200% text, including scrollable disclosure content and 48 dp actions; `compileIsolatedAndroidTestKotlin` succeeds. No device was connected or modified; execution remains pending.
+- [x] Final non-device verification: `assembleDebug testDebugUnitTest lintDebug --rerun-tasks` — **BUILD SUCCESSFUL in 27s**; JVM **262/262 passed** across 26 classes, 0 failures/errors/skips; lint **0 errors, 10 existing dependency/tooling warnings** and no listener-code warning.
+- [x] No Room schema/entity, candidate persistence, expense write, network path, analytics, external API, dependency or paid service change. Cost introduced: **₹0**.

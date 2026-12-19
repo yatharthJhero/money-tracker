@@ -1,9 +1,10 @@
 # Transaction detection foundation
 
-Research checked 2026-12-19. This document describes a privacy-first foundation, not a working
-notification integration. The app does **not** declare a notification-listener service, request
-notification access, read real notifications, request SMS permissions or create expenses from
-notifications.
+Research checked 2026-12-19. The app now has a minimal notification-listener adapter and explicit
+access flow (see `NOTIFICATION_LISTENER.md`), but this is still not working real-payment detection.
+Every source format is synthetic-only, so the production service rejects all current profiles before
+reading notification text. The app does not request SMS permissions, persist candidates or create
+expenses from notifications.
 
 ## Current milestone boundary
 
@@ -14,11 +15,11 @@ Implemented:
 - privacy-minimized `TransactionCandidate`, separate from `Expense`;
 - pairwise definite/possible duplicate assessment;
 - fictional fixtures covering success, failure, pending, credit, refund, reversal and rejection;
-- no dependency, network, permission, Android component, Room entity or schema change.
+- a system-bound Android adapter, lifecycle/rebind state, bounded asynchronous intake and access UI;
+- no new dependency, network permission, Room entity or schema change.
 
 Not implemented:
 
-- `NotificationListenerService`, manifest service entry or settings intent;
 - a review queue or persistence;
 - real Google Pay, PhonePe, Paytm, CRED or bank-notification compatibility;
 - automatic expense insertion, modification, merging or deletion;
@@ -263,11 +264,9 @@ must never enter the database.
 
 Recommended next phase, only after separate approval:
 
-1. design the prominent disclosure, privacy policy/Data Safety updates, denial path and revoke controls;
-2. implement a minimal Android adapter behind an interface, without changing parser rules;
-3. add a developer-only redaction tool that shows fields locally and never writes raw payloads;
-4. gather opt-in, manually redacted samples per source/version/locale and record evidence provenance;
-5. activate a source-specific profile only after contract tests pass;
-6. separately approve and test a non-destructive Room migration for the review queue;
-7. build review UI; keep confirmation mandatory before creating an expense;
-8. run API 24 and current-API lifecycle/revoke/reconnect tests on the isolated app only.
+1. review the implemented disclosure together with the privacy policy, Play listing and Data Safety plan;
+2. gather opt-in, manually redacted samples per source/version/locale and record evidence provenance;
+3. add source-specific contract tests and activate a profile only after evidence review;
+4. separately approve and test a non-destructive Room migration for the review queue;
+5. build review UI; keep confirmation mandatory before creating an expense;
+6. run API 24 and current-API lifecycle/revoke/reconnect tests on the isolated app only.

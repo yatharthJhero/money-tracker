@@ -42,7 +42,14 @@ The transaction-detection foundation also adds **no dependency** (D-023, D-024):
 - Parser, candidate and duplicate rules are plain Kotlin/JDK code under `domain/detection`.
 - Exact amounts reuse `RupeeAmountParser`; identity/fingerprint minimization uses the platform JDK `SHA-256` implementation.
 - JUnit 4 synthetic fixtures exercise it on the JVM. No real notification payload or payment-app SDK is used.
-- There is no notification-listener service, manifest permission/service entry, Room change, backend, network classifier or SMS dependency.
+- The foundation itself has no Android import. The later adapter stays in the separate `notifications` package.
+
+Notification-listener integration adds **no dependency** (D-025, D-026):
+- Android's platform `NotificationListenerService`, `Notification`, `StatusBarNotification`, `NotificationManager` and documented Settings intents provide the system boundary (Android framework, Apache 2.0, ₹0).
+- API 24–26 access status uses `NotificationManagerCompat`, already available through AndroidX Core KTX.
+- A service-owned bounded worker uses the already resolved kotlinx-coroutines core; no WorkManager or foreground-service dependency is needed.
+- Compose Material 3 already provides the disclosure dialog, status card and buttons.
+- There is no Room, SMS, Accessibility, external SDK, backend, network classifier or paid API change.
 
 Notes:
 - `lifecycle-viewmodel-ktx` and `lifecycle-runtime-compose` were added explicitly on 2026-11-28, because the app now imports them directly. They were already on the runtime classpath at 2.9.4 through Compose, so no shipped version changed (D-010). *Correction (2026-11-28 review):* the compile classpath had resolved them to 2.8.7 while the catalog said 2.6.1. **Aligned on 2026-11-28 (D-017):** Core KTX, Activity Compose and Lifecycle are now declared at the versions already shipped, and `lifecycle-viewmodel-savedstate` is declared explicitly. A before/after resolution of all 174 configurations showed no runtime classpath change.
@@ -64,7 +71,9 @@ Notes:
 
 ## Services
 
-None. There is no active Android service, backend, cloud database, telemetry/product-analytics service, crash reporting, or paid API. `NotificationListenerService` is research/proposed work only and is not declared. The in-app spending summary is calculated locally and is not telemetry. Financial data does not leave the device by default; the database is excluded from cloud backup (D-007).
+One Android system-bound service is declared: `MoneyTrackerNotificationListenerService`. It is non-exported, protected by `BIND_NOTIFICATION_LISTENER_SERVICE`, has no foreground notification and runs only when Android binds it after the user grants notification access. Every current source profile is synthetic-only and production-disabled before extras are read, so the service currently produces no transaction candidate. Details: `NOTIFICATION_LISTENER.md`.
+
+There is still no backend, cloud database, telemetry/product-analytics service, crash reporting or paid API. Financial data does not leave the device by default; the expense database is excluded from cloud backup (D-007).
 
 ## Useful commands (Windows, project root)
 

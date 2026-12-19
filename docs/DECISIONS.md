@@ -382,7 +382,7 @@ The dependency was therefore removed again. Instead, `MigrationTest` builds a ve
 **Revisit if:** settings expand into a larger typed/preferences schema, require transactional updates, or need observable cross-process storage.
 
 ## D-023 — Detection produces review candidates, never expenses
-**Status:** Implemented as a domain-only foundation on `feature/transaction-detection-foundation` (2026-12-19); no Android listener or persistence has been approved.
+**Status:** Finalized as `a857070` on `feature/transaction-detection-foundation` (2026-12-19). The later Android adapter is governed by D-025; persistence is still not approved.
 
 **Decision:**
 - `TransactionNotificationParser` accepts a structured, Android-independent input and returns exactly one of `Candidate`, `Ambiguous(reason)` or `Unrecognized(reason)`.
@@ -398,7 +398,7 @@ The dependency was therefore removed again. Instead, `MigrationTest` builds a ve
 **Revisit if:** source-specific, consented and redacted evidence establishes a stable contract and a reviewed persistence/UI design is separately approved. Even then, user confirmation remains the default unless product evidence justifies a narrower safe automation.
 
 ## D-024 — Duplicate decisions use an evidence hierarchy
-**Status:** Implemented as pure pairwise domain logic on `feature/transaction-detection-foundation` (2026-12-19); persistent enforcement is proposed, not implemented.
+**Status:** Finalized as pure pairwise domain logic in `a857070` (2026-12-19); persistent enforcement is proposed, not implemented.
 
 **Decision:**
 - Same hashed notification identity is definite: an unchanged fingerprint is a replay; changed structured fields are an update to the same notification.
@@ -413,3 +413,36 @@ The dependency was therefore removed again. Instead, `MigrationTest` builds a ve
 **Future atomicity requirement:** a separately approved Room migration should enforce a source/notification-identity unique key and, only for verified reference rules, a source/reference-hash unique key. Ingestion/upsert, duplicate flagging and later confirmation must each use transactions so process death/reconnect cannot bypass idempotency. See `TRANSACTION_DETECTION.md`.
 
 **Revisit if:** verified sources demonstrate globally shared rail references, merchant canonicalization becomes reliable, or user research supports changing the possible-duplicate time window.
+
+## D-025 — Keep the notification listener behind a closed production evidence gate
+**Status:** Implemented and approved for finalization on `feature/notification-listener-integration` (2026-12-19).
+
+**Decision:**
+- Declare one non-exported `NotificationListenerService`, protected by `BIND_NOTIFICATION_LISTENER_SERVICE`, with no separate sensitive/SMS permission.
+- On a posted callback, check connection state, package allowlist and `VERIFIED_REAL_WORLD` format evidence before reading notification extras. Every current profile is `SYNTHETIC_FIXTURES_ONLY`, so production reads no current payment notification title/text.
+- Keep the service as an Android adapter only. Bounded fields map to `PaymentNotificationInput`; all classification remains in `TransactionNotificationParser`.
+- Dispatch parsing from the API 24+ main-thread callback to one service-owned `Dispatchers.Default` consumer. Bound pending raw snapshots to 32 and hash-only delivery identities to 256; close/cancel both on service destruction.
+- Suppress an identical same-identity delivery in memory, but process changed content with the same identity as an update. Do not scan active notification history on connect.
+- After disconnection, request rebind only if notification access still appears granted. Revocation or unavailable status makes no rebind request.
+- Discard parse results. There is no database, candidate UI or expense write until a separate persistence/review milestone.
+
+**Why:** the user authorized the Android lifecycle boundary but explicitly prohibited treating fictional patterns as real compatibility. Gating before extras makes the current build safer even if a user grants the broad system permission. Bounded memory and service-owned cancellation prevent raw payload accumulation.
+
+**Trade-off:** with no verified profile, enabling access currently detects nothing. After process death, replay suppression is lost. A burst may drop the oldest pending snapshot. These are intentional best-effort behaviors until evidence and persistent idempotency are approved.
+
+**Revisit if:** a source/version/locale format is supported by reviewed, consented evidence and contract tests. Enabling it requires an explicit profile change plus privacy/release review.
+
+## D-026 — Treat notification access as broad system access with affirmative disclosure
+**Status:** Implemented and approved for finalization on `feature/notification-listener-integration` (2026-12-19).
+
+**Decision:**
+- Settings states that Android can expose titles/text from all apps—not only payment applications—and explains local filtering, no server, no raw storage, no automatic expenses and the current synthetic-only boundary.
+- When access is not granted, **Review access** shows a dedicated disclosure. Only **Agree and open settings** launches Android Settings; Back, outside dismissal and **Not now** do not count as consent.
+- When granted, **Manage access** goes directly to Settings so the user can revoke. Manual entry remains fully functional for denial/revocation/unavailable state.
+- API 30+ tries the component detail destination; every supported version can fall back to the notification-listener list. Unresolvable OEM Settings produces manual instructions rather than a crash.
+- The system grant is the source of truth. Status is refreshed on every `ON_RESUME`; no separate local consent flag can become stale.
+- The UI warns that some Android 13+ sideloaded installs restrict sensitive settings and says not to bypass that protection unless the build is trusted.
+
+**Why:** notification access is substantially broader than Money Tracker's local source filter and can expose personal/financial information in the background. Clear scope, affirmative action, a denial path and visible revocation are required for informed consent and graceful degradation.
+
+**Release condition:** engineering wording is not final policy approval. Privacy policy, Play listing, Data Safety answers and disclosure must be reviewed together before distribution, and the promoted feature must accurately match the still-limited implementation.

@@ -25,7 +25,7 @@ ExpenseDao (Room) ── SQLite file money_tracker.db (app-private storage)
 
 Money calculations, parsing, validation and date conversion are plain Kotlin functions that are unit-tested without Android.
 
-**Implemented so far:** a four-destination dashboard experience, dedicated add/edit surfaces, searchable transactions, local appearance settings, add/list/edit/delete with confirmation, and reactive monthly INR analytics, all backed by one Room database and repository. A separate pure Kotlin transaction-detection foundation classifies fictional structured notification input and assesses duplicates; it has no Android listener, persistence or expense-write path.
+**Implemented so far:** a four-destination dashboard experience, dedicated add/edit surfaces, searchable transactions, local appearance settings, add/list/edit/delete with confirmation, and reactive monthly INR analytics, all backed by one Room database and repository. A separate pure Kotlin transaction-detection foundation classifies fictional structured notification input and assesses duplicates. A minimal Android notification-listener adapter and consent/status UI now wrap that domain boundary, but the production evidence gate rejects every current synthetic-only profile and there is still no persistence or expense-write path.
 
 ## Package layout
 
@@ -42,13 +42,14 @@ com.yatha.moneytracker
 │   ├── local/          Room: ExpenseEntity, ExpenseDao, MoneyTrackerDatabase, ExpenseMapper
 │   ├── preferences/    SharedPreferencesThemeRepository (one app-private appearance value)
 │   └── repository/     ExpenseRepository: the only data API the UI layer calls
+├── notifications/      Android listener/access adapters, bounded worker, lifecycle and intake gate
 └── ui/
     ├── app/            MoneyTrackerApp and bounded AppNavigationViewModel
     ├── home/           Current-month dashboard and recent expenses
     ├── transactions/   Searchable, date-grouped complete expense list
     ├── expense/        ExpenseViewModel, shared form, Add/Edit screens, delete dialog
     ├── analytics/      Dedicated screen, SpendingAnalyticsViewModel and reusable section
-    ├── settings/       Appearance, privacy and about; ThemeViewModel
+    ├── settings/       Appearance, notification-access disclosure/status, privacy and about
     ├── components/     Cards, state panels, transaction rows and native Canvas icons
     └── theme/          Teal/neutral colour schemes, typography, shapes and spacing tokens
 ```
@@ -76,7 +77,40 @@ PaymentNotificationInput (ephemeral raw fields)
 - A `TransactionCandidate` contains only normalized minimum fields plus SHA-256 identity/fingerprint values. It is not an `Expense`, its initial review state is `NEEDS_REVIEW`, and only a successful outgoing classification is a potential expense.
 - Notification receipt time, actual transaction time and transaction calendar date are separate. Current synthetic patterns know only receipt time; the other fields remain null. The analytics date is chosen/confirmed only when an expense is eventually created.
 - Duplicate evidence follows D-024: a notification identity or consistent source-scoped reference can be definite; nearby matching structured details or cross-source references are only possible; amount alone is never enough.
-- There is no service declaration, notification-access request, listener callback, Room entity/migration, raw notification log/store, UI review flow or automatic expense insertion.
+- Domain detection remains Android-independent. The Android service/access classes live in `notifications`, outside `domain`.
+- There is no Room entity/migration, raw notification log/store, candidate UI, automatic expense insertion or production-enabled payment profile.
+
+## Notification-listener integration
+
+The Android boundary is deliberately narrower than the system permission (D-025, D-026; detailed in
+`NOTIFICATION_LISTENER.md`):
+
+```text
+Android NotificationManager
+    -> MoneyTrackerNotificationListenerService (system-bound; callbacks on main)
+       -> connected-state check
+       -> package allowlist
+       -> VERIFIED_REAL_WORLD profile gate       [all current profiles stop here]
+       -> bounded PostedNotificationSnapshot
+       -> 32-item serial background queue
+       -> NotificationIntakeCoordinator
+          -> 256-entry hash-only replay tracker
+          -> TransactionNotificationParser
+       -> discarded result (no persistence yet)
+```
+
+- Unsupported packages are rejected before extras are touched. Identity-allowlisted but
+  synthetic-only profiles are also rejected before title/text extraction in production.
+- A future verified profile may copy only title, text and expanded text (2,000 characters each),
+  post time, id and key (512 characters). Parsing runs on `Dispatchers.Default`, not the main callback.
+- One service-owned `SupervisorJob` and bounded channel define lifetime/backpressure. `onDestroy`
+  closes the queue and cancels pending raw snapshots.
+- Exact replays are suppressed with identity/content hashes; same-key changed content remains an
+  update. This in-memory guarantee resets on process death.
+- Disconnect stops intake. Rebind is requested only if system access still appears granted; revocation
+  leaves the service disconnected.
+- Settings shows live grant state, explains the permission's all-app visibility, requires affirmative
+  disclosure before first launch of system Settings, and refreshes status on every app resume.
 
 ## UI layer
 

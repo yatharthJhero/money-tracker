@@ -15,13 +15,20 @@ enum class PaymentNotificationSource(val packageName: String) {
 enum class NotificationPatternEvidence {
     /** Covered only by fictional test fixtures; not a real-world compatibility claim. */
     SYNTHETIC_FIXTURES_ONLY,
+
+    /** Reserved for a source/version/locale contract backed by reviewed, consented evidence. */
+    VERIFIED_REAL_WORLD,
 }
 
 data class PaymentSourceProfile(
     val source: PaymentNotificationSource,
     val packageName: String,
     val patternEvidence: NotificationPatternEvidence,
-)
+) {
+    /** Production notification intake must remain closed until real format evidence exists. */
+    val isProductionReady: Boolean
+        get() = patternEvidence == NotificationPatternEvidence.VERIFIED_REAL_WORLD
+}
 
 /** Conservative package allowlist. Unknown packages, including all bank apps, are rejected. */
 object PaymentSourceRegistry {

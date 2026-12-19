@@ -14,12 +14,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yatha.moneytracker.data.local.MoneyTrackerDatabase
 import com.yatha.moneytracker.data.preferences.SharedPreferencesThemeRepository
 import com.yatha.moneytracker.data.repository.ExpenseRepository
+import com.yatha.moneytracker.notifications.AndroidNotificationAccessStatusReader
+import com.yatha.moneytracker.notifications.NotificationAccessSettingsNavigator
 import com.yatha.moneytracker.ui.analytics.SpendingAnalyticsViewModel
 import com.yatha.moneytracker.ui.app.AppNavigationViewModel
 import com.yatha.moneytracker.ui.app.MoneyTrackerApp
 import com.yatha.moneytracker.ui.expense.ExpenseViewModel
 import com.yatha.moneytracker.ui.settings.ThemePreference
 import com.yatha.moneytracker.ui.settings.ThemeViewModel
+import com.yatha.moneytracker.ui.settings.NotificationAccessViewModel
 import com.yatha.moneytracker.ui.theme.MoneyTrackerTheme
 
 class MainActivity : ComponentActivity() {
@@ -44,6 +47,11 @@ class MainActivity : ComponentActivity() {
     private val themeRepository by lazy { SharedPreferencesThemeRepository(applicationContext) }
     private val themeViewModel: ThemeViewModel by viewModels { ThemeViewModel.factory(themeRepository) }
 
+    private val notificationAccessViewModel: NotificationAccessViewModel by viewModels {
+        NotificationAccessViewModel.factory(AndroidNotificationAccessStatusReader(applicationContext))
+    }
+    private val notificationSettingsNavigator by lazy { NotificationAccessSettingsNavigator(this) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -67,6 +75,8 @@ class MainActivity : ComponentActivity() {
                     analyticsViewModel = analyticsViewModel,
                     navigationViewModel = navigationViewModel,
                     themeViewModel = themeViewModel,
+                    notificationAccessViewModel = notificationAccessViewModel,
+                    onOpenNotificationAccessSettings = notificationSettingsNavigator::open,
                 )
             }
         }

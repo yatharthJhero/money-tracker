@@ -12,6 +12,7 @@
 - [x] Dedicated Add/Edit experiences and real-data dashboard with top categories and five recent expenses
 - [x] Finance-oriented responsive design system plus persisted System/Light/Dark appearance (D-022)
 - [x] Pure Kotlin transaction-detection foundation: synthetic-only parser, separate review candidate, conservative source registry and duplicate evidence rules (D-023, D-024)
+- [x] Minimal notification-listener lifecycle adapter and explicit access disclosure/status UI, with every synthetic-only profile closed in production (D-025, D-026)
 - [x] Time-zone-independent transaction dates: epoch day, database version 2 with a non-destructive migration (D-015; see `TRANSACTION_DATES.md`)
 - [x] Policy for version-1 dates the migration cannot recover (D-016: UTC date, limitations documented)
 - [ ] Upgrade the regular installation (separate approval; run the read-only count in `TRANSACTION_DATES.md` §7 first)
@@ -35,14 +36,15 @@
 - [ ] Observe where people struggle
 - [x] Improve dashboard/transaction empty states while preserving edit/delete access
 - [x] Design detected-vs-manual separation, review state and duplicate policy without requesting notification access (`TRANSACTION_DETECTION.md`)
-- [ ] Validate consent/disclosure wording, privacy policy and Data Safety plan before adding any listener component
+- [x] Implement an engineering consent/disclosure flow, denial/revocation handling and live access status (`NOTIFICATION_LISTENER.md`)
+- [ ] Validate the implemented wording, privacy policy, Play listing and Data Safety plan together before distribution
 - [ ] Obtain consented, manually redacted notification-format evidence per source/version/locale; package identity alone is not compatibility
 - [ ] Separately approve a non-destructive Room migration and review-queue UI; no candidate may silently create an expense
 - [ ] CSV export / import only if user need supports it
 
 ## Later — Evidence-dependent
 - [ ] Statement import
-- [ ] Android notification capture (explicitly opt-in, best-effort, privacy-reviewed; service not implemented yet)
+- [ ] Enable one real notification format only after evidence/contract/privacy review; the service exists but all current profiles are production-disabled
 - [ ] Merchant normalization and categorization assistance
 - [ ] Recurring-payment indicators
 - [ ] Plain-language insights
