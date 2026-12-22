@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Synthetic Notification Publisher</string>
+    <string name="publisher_title">Synthetic notification publisher</string>
+    <string name="publisher_explanation">Test-only utility. Every message is fictional, stays on this emulator and is not evidence of any payment application format.</string>
+    <string name="channel_name">Fictional validation samples</string>
+    <string name="channel_description">Local test notifications for Money Tracker validation</string>
+    <string name="request_notification_permission">Request notification permission</string>
+    <string name="notification_permission_granted">Notification permission: granted</string>
+    <string name="notification_permission_not_granted">Notification permission: not granted</string>
+    <string name="publish_payment">Publish fictional payment sample</string>
+    <string name="publish_identifiers">Publish fictional identifier sample</string>
+    <string name="publish_otp">Publish fictional OTP sample</string>
+    <string name="publish_batch">Publish 21 fictional samples</string>
+    <string name="publish_pending">Publish fictional pending update</string>
+    <string name="publish_success_update">Update same fictional notification to success</string>
+    <string name="clear_notifications">Clear publisher notifications</string>
+    <string name="synthetic_payment_title">Synthetic payment sample</string>
+    <string name="synthetic_payment_body">You paid ₹100 to Fictional Cafe. UPI Ref: SYNTH123456789.</string>
+    <string name="synthetic_identifier_title">Synthetic identifier sample</string>
+    <string name="synthetic_identifier_body">Paid ₹49.50 to alice@oktest. Phone +91 98765 43210. UPI Ref: SYNTH987654321.</string>
+    <string name="synthetic_otp_title">Synthetic authentication sample</string>
+    <string name="synthetic_otp_body">OTP 654321 is for a fictional ₹100 payment. Do not share it.</string>
+    <string name="synthetic_batch_title">Synthetic sample %1$d</string>
+    <string name="synthetic_batch_body">You paid ₹%1$d to Fictional Merchant %2$d.</string>
+    <string name="synthetic_update_title">Synthetic update sample</string>
+    <string name="synthetic_pending_body">Payment of ₹75 to Fictional Books is pending.</string>
+    <string name="synthetic_success_body">You paid ₹75 to Fictional Books successfully.</string>
+</resources>

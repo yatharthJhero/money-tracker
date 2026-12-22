@@ -1,5 +1,28 @@
 package com.yatha.moneytracker.notifications
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+enum class NotificationListenerConnectionStatus {
+    DISCONNECTED,
+    CONNECTED,
+}
+
+/** Process-local runtime signal only; it stores no notification content and resets on process death. */
+object NotificationListenerConnectionMonitor {
+    private val mutableStatus = MutableStateFlow(NotificationListenerConnectionStatus.DISCONNECTED)
+    val status: StateFlow<NotificationListenerConnectionStatus> = mutableStatus.asStateFlow()
+
+    internal fun onConnected() {
+        mutableStatus.value = NotificationListenerConnectionStatus.CONNECTED
+    }
+
+    internal fun onDisconnected() {
+        mutableStatus.value = NotificationListenerConnectionStatus.DISCONNECTED
+    }
+}
+
 internal enum class ListenerConnectionState {
     DISCONNECTED,
     CONNECTED,

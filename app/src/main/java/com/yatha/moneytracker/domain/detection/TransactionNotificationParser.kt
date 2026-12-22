@@ -20,9 +20,6 @@ object TransactionNotificationParser {
     )
     private val indianGroupedWhole = Regex("""(?:[0-9]{1,3}|[0-9]{1,2}(?:,[0-9]{2})*),[0-9]{3}""")
 
-    private val sensitiveContent = Regex(
-        """(?i)\b(?:otp|one[ -]?time password|upi pin|password|passcode|cvv|verification code|login code)\b""",
-    )
     private val promotionContent = Regex(
         """(?i)\b(?:cashback|cash back|reward(?:s|ed)?|offer|coupon|scratch card|win|won)\b""",
     )
@@ -73,7 +70,7 @@ object TransactionNotificationParser {
         if (content.isBlank()) {
             return NotificationParseResult.Unrecognized(UnrecognizedReason.EMPTY_CONTENT)
         }
-        if (sensitiveContent.containsMatchIn(content)) {
+        if (SensitiveNotificationContentDetector.containsSecret(content)) {
             return NotificationParseResult.Unrecognized(UnrecognizedReason.SENSITIVE_AUTHENTICATION_CONTENT)
         }
         if (promotionContent.containsMatchIn(content)) {

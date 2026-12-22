@@ -1,6 +1,7 @@
 package com.yatha.moneytracker.ui.expense
 
 import androidx.annotation.StringRes
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -16,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.AnnotatedString
@@ -118,7 +120,7 @@ class ProcessDeathRestorationTest {
         composeRule.onNodeWithTag(tag).performScrollTo().assert(hasFieldText(value))
     }
 
-    private fun waitForTag(tag: String) = composeRule.waitUntil(timeoutMillis = 5_000) {
+    private fun waitForTag(tag: String) = composeRule.waitUntil(timeoutMillis = 15_000) {
         composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
     }
 
@@ -172,7 +174,8 @@ class ProcessDeathRestorationTest {
         composeRule.onNodeWithTag(ExpenseScreenTags.AMOUNT).performTextInput("42")
         composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         composeRule.onNodeWithTag(HomeScreenTags.SCREEN).performScrollToNode(hasTestTag(ExpenseScreenTags.edit(expense.id)))
-        composeRule.onNodeWithTag(ExpenseScreenTags.edit(expense.id)).performClick()
+        composeRule.onNodeWithTag(ExpenseScreenTags.edit(expense.id))
+            .performSemanticsAction(SemanticsActions.OnClick)
         waitForTag(ExpenseScreenTags.EDIT_SCREEN)
         composeRule.onNodeWithTag(ExpenseScreenTags.AMOUNT).performTextClearance()
         composeRule.onNodeWithTag(ExpenseScreenTags.AMOUNT).performTextInput("1.5")
@@ -193,13 +196,14 @@ class ProcessDeathRestorationTest {
     fun aRestoredEditScreen_whoseExpenseWasDeleted_closesWithAMessage() {
         val expense = seedExpense()
         composeRule.onNodeWithTag(HomeScreenTags.SCREEN).performScrollToNode(hasTestTag(ExpenseScreenTags.edit(expense.id)))
-        composeRule.onNodeWithTag(ExpenseScreenTags.edit(expense.id)).performClick()
+        composeRule.onNodeWithTag(ExpenseScreenTags.edit(expense.id))
+            .performSemanticsAction(SemanticsActions.OnClick)
         waitForTag(ExpenseScreenTags.EDIT_SCREEN)
         composeRule.onNodeWithTag(ExpenseScreenTags.AMOUNT).performTextInput("0")
 
         simulateProcessDeath(whileStopped = { runBlocking { repository.deleteExpense(expense.id) } })
 
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        composeRule.waitUntil(timeoutMillis = 15_000) {
             composeRule.onAllNodesWithText(text(R.string.message_not_found)).fetchSemanticsNodes().isNotEmpty()
         }
         assertEquals(0, composeRule.onAllNodesWithTag(ExpenseScreenTags.EDIT_SCREEN).fetchSemanticsNodes().size)

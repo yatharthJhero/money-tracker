@@ -43,6 +43,22 @@ android {
             applicationIdSuffix = ".isolated"
         }
     }
+    // The sample-validation lab is shared by the two non-production build types, while
+    // release compiles a no-op bridge. Keeping the implementation in this separate source
+    // directory makes it possible to verify that the release APK contains no lab activity,
+    // session controller, redactor or export code.
+    sourceSets {
+        getByName("debug") {
+            kotlin.directories.add("src/sampleCollection/java")
+            res.directories.add("src/sampleCollection/res")
+            manifest.srcFile("src/sampleCollection/AndroidManifest.xml")
+        }
+        getByName("isolated") {
+            kotlin.directories.add("src/sampleCollection/java")
+            res.directories.add("src/sampleCollection/res")
+            manifest.srcFile("src/sampleCollection/AndroidManifest.xml")
+        }
+    }
     // Run instrumented tests against the isolated app, not debug (D-014).
     testBuildType = "isolated"
     compileOptions {

@@ -24,3 +24,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "Money Tracker"
 include(":app")
+include(":synthetic-notification-publisher")

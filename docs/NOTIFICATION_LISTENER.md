@@ -1,6 +1,6 @@
 # Notification listener integration
 
-Research and implementation checked 2026-12-19. This is a minimal Android adapter and consent flow,
+Research and implementation checked 2026-12-21. This is a minimal Android adapter and consent flow,
 not a claim that real payment detection works.
 
 ## Safety boundary
@@ -16,6 +16,12 @@ The production service therefore:
 3. immediately rejects allowlisted profiles whose format evidence is not `VERIFIED_REAL_WORLD`;
 4. never extracts title/text/expanded text for today's profiles;
 5. never stores a candidate or creates an expense.
+
+Debug-derived variants have one auditable exception for evidence gathering (D-027). A separate
+launcher lab must be explicitly started for exactly one allowlisted package and expires after five
+minutes. Only then may the listener copy bounded fields into the secret-rejection/redaction path.
+Release uses an inert build-variant bridge, so the production behavior above is unchanged. The lab
+does not invoke the parser, persist a candidate or create an expense.
 
 The full service-to-parser path is exercised only by fictional JVM fixtures using the explicit
 `SYNTHETIC_TEST` mode. There is no runtime switch, UI control or intent that puts the Android service
@@ -39,6 +45,12 @@ granted and calls `requestRebind(ComponentName)` once only in that case. Android
 `requestRebind` as safe after disconnection and notes that it fails without a user grant. Revocation
 therefore causes no rebind request. Exceptions from status/rebind calls are treated as no access and
 are never logged with notification data.
+
+The service also publishes a process-local `CONNECTED`/`DISCONNECTED` signal with no payload data.
+Settings combines that live signal with the independently queried Android grant. These are not the
+same claim: Android can retain the grant while the service is not currently bound, as observed after
+force-stop/reopen on API 24. Process death deliberately resets the live signal to `DISCONNECTED` until
+Android invokes `onListenerConnected` again.
 
 Android 8's
 [background execution limits](https://developer.android.com/about/versions/oreo/background) do not
@@ -67,6 +79,9 @@ screen.
 Android system callback (main thread)
   -> connected-state check
   -> package allowlist check                 (no extras read for unknown package)
+  -> build-variant sample hook
+       release: inert
+       debug/isolated: active + selected source only -> reject secrets -> redact -> review lab
   -> VERIFIED_REAL_WORLD evidence gate       (closed for every current profile)
   -> AndroidNotificationSnapshotMapper       (future verified profiles only; 2,000 chars/field)
   -> bounded Channel (32 snapshots, oldest dropped during a burst)
@@ -95,6 +110,7 @@ is safer than memory pressure or raw-payload accumulation.
 Settings shows:
 
 - current state: Enabled, Not enabled or Couldn't check;
+- current live binding: Listener connected to Android or disconnected;
 - why access is requested and that Android exposes notifications from all apps, not only payments;
 - local package filtering and no server transmission;
 - the synthetic-only boundary and fact that enabling access currently detects no real payments;
@@ -121,13 +137,18 @@ together.
 
 - No SMS, Accessibility Service, `INTERNET`, analytics, SDK, backend or cloud processing.
 - No request for privileged sensitive-notification access.
-- Unknown and synthetic-only profiles are rejected before title/text extraction.
+- Unknown packages are always rejected before title/text extraction. In release, synthetic-only
+  profiles are also rejected before extraction; only an explicitly active debug lab session can
+  admit its one selected synthetic-only package to the redaction path.
 - Future eligible fields are copied with strict length limits and kept only in a bounded memory queue.
 - No raw notification, key, financial identifier, candidate or parse result is logged or persisted.
 - `onProcessed` is a no-op in production; there is no Room or expense write path.
 - OTP, UPI PIN, password, passcode, CVV and verification-code text is rejected by the existing parser.
 - Manifest service is non-exported and protected by the system binding permission.
 - No active-notification history scan occurs on connect, limiting access to new callbacks only.
+- Debug samples are memory-only, capped at 20, expire in five minutes, require manual review and can
+  be exported only through a user-selected document destination. The release artifact has no lab
+  activity/controller/redactor/export UI.
 
 ## Automated tests
 
@@ -143,6 +164,8 @@ JVM tests cover:
 - cancellation and rejection after worker close;
 - connection/disconnection/destroy state and conditional rebind decisions;
 - denied, granted, revoked and unavailable access state.
+- debug activation/source/expiration/capacity, pre-retention secret rejection and redaction,
+  manual-review export, synthetic/verified fixture isolation and the release no-op bridge.
 
 The isolated Compose test source also covers Not enabled status, disclosure presentation, **Not now**
 without launch, and launch only after **Agree and open settings**. Compiling that source does not grant
@@ -150,17 +173,25 @@ access or install an app.
 
 ## Device verification and limitations
 
-No personal device may be used and notification access must not be enabled without explicit approval.
-When a dedicated emulator is available, a safe controlled pass can verify:
+Clean isolated emulator validation completed on 2026-12-21 without using a personal device:
 
-1. install only `com.yatha.moneytracker.isolated`;
-2. open Settings and verify disclosure/cancel behavior in light and dark themes;
-3. agree, enable access for the isolated app, return and verify status refresh;
-4. revoke access and verify status refresh/manual app behavior;
-5. observe connect/disconnect/rebind state without collecting personal notifications;
-6. remove isolated access and uninstall only the isolated app after the test if requested.
+- API 24 / Android 7.0, Pixel-profile validation AVD: **80/80** instrumented tests passed. Normal
+  grant/revoke/regrant, background/resume, disconnect/reconnect and force-stop/reopen behavior were
+  exercised. The original `Money_Tracker_API_24` acceptance installation/data was untouched.
+- API 37 / Android 17 validation AVD: **80/80** instrumented tests passed. The normal component-detail
+  grant flow, Android 13+ publisher permission, revocation clearing an active lab, and regrant/rebind
+  passed. No restricted-settings block appeared and none was bypassed.
+- A clearly fictional, dependency-free publisher exercised one-source admission, five-minute expiry,
+  20-sample capacity, secret rejection, identifier redaction, manual review/edit invalidation,
+  cancelled/expired export and explicit successful export. Searches found none of the raw fictional
+  identifiers/OTP in logcat. Home remained at ₹0.
+- API 37 light/dark, 200% text, portrait/landscape and TalkBack label/focus checks passed. Captures are
+  UI evidence only, not a real notification contract.
 
-Real source-to-parser device testing remains blocked until a source profile has reviewed evidence.
+The complete record and exact pending physical-phone procedure are in
+`NOTIFICATION_VALIDATION.md`; row-level status is in `DEVICE_TESTING_CHECKLIST.md`.
+
+Real source-to-parser device testing remains blocked until genuine reviewed evidence exists.
 Fictional integration tests do not establish Google Pay, PhonePe, Paytm, CRED or bank compatibility.
 Other known limits: OEM Settings differences, low-RAM Android Q-and-earlier restrictions, work-profile
 blocking, process death clearing replay hashes, no durable idempotency, no candidate review queue and

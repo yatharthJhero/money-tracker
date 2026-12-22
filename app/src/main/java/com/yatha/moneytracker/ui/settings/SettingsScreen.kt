@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.yatha.moneytracker.R
 import com.yatha.moneytracker.notifications.NotificationAccessStatus
+import com.yatha.moneytracker.notifications.NotificationListenerConnectionStatus
 import com.yatha.moneytracker.ui.components.AppCard
 import com.yatha.moneytracker.ui.components.SectionHeader
 import com.yatha.moneytracker.ui.theme.AppSpacing
@@ -46,6 +47,7 @@ object SettingsScreenTags {
     const val SCREEN = "settings_screen"
     const val NOTIFICATION_ACCESS_CARD = "notification_access_card"
     const val NOTIFICATION_ACCESS_STATUS = "notification_access_status"
+    const val NOTIFICATION_LISTENER_STATUS = "notification_listener_status"
     const val NOTIFICATION_ACCESS_ACTION = "notification_access_action"
     const val NOTIFICATION_DISCLOSURE = "notification_access_disclosure"
     const val NOTIFICATION_DISCLOSURE_AGREE = "notification_access_disclosure_agree"
@@ -145,6 +147,22 @@ fun SettingsScreen(
                     modifier = Modifier
                         .semantics { liveRegion = LiveRegionMode.Polite }
                         .testTag(SettingsScreenTags.NOTIFICATION_ACCESS_STATUS),
+                )
+                val listenerConnected = notificationAccess.status == NotificationAccessStatus.GRANTED &&
+                    notificationAccess.connectionStatus == NotificationListenerConnectionStatus.CONNECTED
+                Text(
+                    text = stringResource(
+                        if (listenerConnected) {
+                            R.string.notification_listener_connected
+                        } else {
+                            R.string.notification_listener_disconnected
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .semantics { liveRegion = LiveRegionMode.Polite }
+                        .testTag(SettingsScreenTags.NOTIFICATION_LISTENER_STATUS),
                 )
                 Text(
                     text = stringResource(R.string.notification_access_explanation),

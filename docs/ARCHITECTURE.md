@@ -90,7 +90,10 @@ Android NotificationManager
     -> MoneyTrackerNotificationListenerService (system-bound; callbacks on main)
        -> connected-state check
        -> package allowlist
-       -> VERIFIED_REAL_WORLD profile gate       [all current profiles stop here]
+       -> build-variant sample hook
+          -> release: inert no-op
+          -> debug/isolated: explicit five-minute, one-source redacted lab
+       -> VERIFIED_REAL_WORLD profile gate       [all current production profiles stop here]
        -> bounded PostedNotificationSnapshot
        -> 32-item serial background queue
        -> NotificationIntakeCoordinator
@@ -109,8 +112,45 @@ Android NotificationManager
   update. This in-memory guarantee resets on process death.
 - Disconnect stops intake. Rebind is requested only if system access still appears granted; revocation
   leaves the service disconnected.
-- Settings shows live grant state, explains the permission's all-app visibility, requires affirmative
-  disclosure before first launch of system Settings, and refreshes status on every app resume.
+- A process-local payload-free connection monitor reports service callbacks independently from the
+  Android grant. Settings can therefore distinguish **Enabled + Disconnected** from a live binding;
+  this distinction was observed after force-stop/reopen on API 24.
+- Settings shows grant and connection state, explains the permission's all-app visibility, requires
+  affirmative disclosure before first launch of system Settings, and refreshes grant status on every
+  app resume.
+
+### Debug notification-validation lab
+
+The source-set boundary is part of the privacy architecture (D-027):
+
+```text
+main listener -> NotificationSampleCapture seam
+  release      -> no-op bridge only
+  debug/isolated -> app/src/sampleCollection
+                    -> SampleCollectionSession (monotonic, 5 minutes, one package, 20 samples)
+                    -> secret rejection -> identifier redaction -> in-memory StateFlow
+                    -> manual edit/review -> user-chosen document export
+```
+
+- Merely opening the lab does not capture. The user selects exactly one allowlisted package and
+  explicitly starts a fixed-duration session; there is no broad/all-source option.
+- Raw fields exist only in the current callback frame. Secret-bearing content is rejected before
+  retention, and only redacted title/body plus non-secret environment metadata enters session state.
+- No notification id/key, raw log, database, automatic file, upload, network or background worker is
+  used. End, expiration, export and listener shutdown clear the entire session.
+- Every retained sample starts unreviewed. Editing reruns safeguards and resets review. Export is
+  possible only through Android's document picker after every sample is reviewed, and validity is
+  rechecked when the picker returns.
+- The lab activity, session controller, redactor and export code are absent from the release source
+  graph and manifest. Release unit/artifact inspection verifies the inert boundary.
+- This lab produces evidence for review, not candidates or expenses. Current verified fixture sets
+  remain empty. See `NOTIFICATION_VALIDATION.md`.
+
+A separate `synthetic-notification-publisher` Android application exists solely as a fictional device
+harness. It has no dependency/network path, labels its content synthetic, and can post bounded
+payment/identifier/OTP/capacity scenarios. The sample lab may admit its package only while that exact
+source is actively selected in a debug-derived session. It is not an allowlisted production payment
+profile, is not bundled into the Money Tracker APK and is absent from the release listener path.
 
 ## UI layer
 
@@ -245,6 +285,12 @@ Behaviour:
   - `CalendarMonth`, `MonthlySpendingCalculator`, `PercentageFormatter`, aggregate `MoneyFormatter`, and `SpendingAnalyticsViewModel`: month/leap/year boundaries, current versus historical averages, rounding, deterministic ties, currency isolation, totals beyond `Long`, historical selection independent from Home, and reactive add/edit/delete.
   - `AppNavigationViewModel` checks bounded Back semantics and SavedState restoration; `ThemeViewModel` checks preference forwarding.
   - `testing/MainDispatcherRule` swaps `Dispatchers.Main` for a test dispatcher (`kotlinx-coroutines-test`).
+- `app/src/testDebug/` exercises debug-only collection activation, one-source restriction, automatic
+  expiration/clearing, capacity, secret rejection, pre-retention redaction, manual review/edit and
+  explicit redacted export. `app/src/testRelease/` proves the release bridge never accepts content.
+- Source-specific contract fixtures are test-only. Synthetic Google Pay fixtures and the empty
+  verified collection are physically separate, with complete evidence/locale/version/limitation
+  metadata. No synthetic case can production-enable a profile.
 - `app/src/androidTest/` (emulator or device). These run against the **isolated** build type, application ID `com.yatha.moneytracker.isolated` (D-014). Gradle installs and uninstalls only that app, never the real `com.yatha.moneytracker`. Run them with `gradlew.bat connectedIsolatedAndroidTest`.
   - Room DAO and repository tests on `Room.inMemoryDatabaseBuilder`.
   - `MigrationTest`: version 1 → 2 on a separate database file (`migration-test.db`) inside the isolated app, with synthetic legacy rows from many time zones. It asserts that the app is the isolated one before it runs.
@@ -261,3 +307,6 @@ Behaviour:
 - The expense database is excluded from Android cloud backup (D-007).
 - Save failures are not logged, so amounts and descriptions never reach logcat.
 - Explain permissions before requesting them.
+- The optional sample lab is non-production, disabled by default, one-source/short-lived and
+  memory-only; it requires a second explicit action before user-chosen export. It must never be used
+  on a personal device without approval. See `PRIVACY_POLICY_DRAFT.md`.

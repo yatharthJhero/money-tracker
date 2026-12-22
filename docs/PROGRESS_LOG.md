@@ -443,3 +443,102 @@ The app now has its first user-facing feature: add an expense and see it in the 
 - [x] Extended the isolated Compose test source for disclosure/cancel/affirmative launch at 320 dp and 200% text, including scrollable disclosure content and 48 dp actions; `compileIsolatedAndroidTestKotlin` succeeds. No device was connected or modified; execution remains pending.
 - [x] Final non-device verification: `assembleDebug testDebugUnitTest lintDebug --rerun-tasks` — **BUILD SUCCESSFUL in 27s**; JVM **262/262 passed** across 26 classes, 0 failures/errors/skips; lint **0 errors, 10 existing dependency/tooling warnings** and no listener-code warning.
 - [x] No Room schema/entity, candidate persistence, expense write, network path, analytics, external API, dependency or paid service change. Cost introduced: **₹0**.
+
+## 2026-12-19 — Real-world transaction validation preparation (branch `feature/real-world-transaction-validation`, uncommitted)
+- [x] Finalized the listener phase first: reverified **262/262** JVM tests, committed exact message
+  `feat: integrate privacy-first notification listener and access controls` as **`d968ccd`**, pushed
+  `feature/notification-listener-integration`, and created this branch from that commit. `main` was
+  not modified.
+- [x] Researched official Google Pay, PhonePe, Paytm, CRED and Indian-bank material. The sources
+  describe notifications/channels, receipts, SMS/e-mail alerts and in-app history, but publish no
+  stable Android title/body contract. These categories and references are recorded in
+  `NOTIFICATION_VALIDATION.md`; every production profile remains synthetic-only.
+- [x] Added a debug/isolated-only notification sample lab (D-027): disabled until explicit start,
+  exactly one selected allowlisted source, five-minute monotonic expiration, 20-sample bound,
+  pre-retention authentication-secret rejection and identifier redaction, memory-only state, manual
+  edit/review and user-chosen document export. End/expiration/export/listener stop clears all data.
+- [x] Kept release behavior closed. It compiles an inert bridge only; the release manifest and mapped
+  DEX contain no lab activity, `validation` package, debug coordinator, session controller, redactor,
+  export filename or lab resource. The release listener still rejects every current profile before
+  extras are read.
+- [x] Added a scalable contract envelope and synthetic Google Pay matrix for success/incoming,
+  failed/pending, refund/reversal, promotion, balance, request, authentication, malformed and
+  ambiguous content, plus repeated-payment/update/duplicate rules. Verified fixtures are physically
+  separate and empty.
+- [x] Added/extended privacy tests for activation, one-source restriction, automatic expiration,
+  capacity, collapsed/expanded secret rejection, identifier redaction, edit revalidation, explicit
+  reviewed export and release no-op isolation. Debug JVM suite: **277/277 passed** across 30 classes;
+  release JVM suite: **270/270 passed** across 30 classes; 0 failures/errors/skips.
+- [x] Required verification: `assembleDebug testDebugUnitTest lintDebug --rerun-tasks` — **BUILD
+  SUCCESSFUL in 56s** on the final rerun. Lint: **0 errors, 10 existing dependency/tooling warnings** (7
+  `GradleDependency`, 2 `NewerVersionAvailable`, 1 `ObsoleteLintCustomCheck`).
+- [x] Release verification: `assembleRelease testReleaseUnitTest --rerun-tasks` — **BUILD SUCCESSFUL
+  in 2m 6s**. Mapped APK manifest/DEX inspection found zero forbidden lab components/classes/strings;
+  only the expected inert release bridge is present.
+- [x] `compileIsolatedKotlin compileIsolatedAndroidTestKotlin` — **BUILD SUCCESSFUL in 11s**. This was
+  compile-only: no emulator/device was installed, opened, granted access or modified.
+- [x] Created the detailed device checklist and engineering privacy-policy draft. Neither is a legal,
+  Google Play or device-verification claim.
+- [x] Room remains schema version 2. No migration, expense/candidate persistence, automatic expense,
+  review queue, SMS/Accessibility/`INTERNET`, analytics/cloud/paid dependency or production profile
+  activation was added. Cost introduced: **₹0**.
+- [ ] Device checks and genuine Google Pay evidence remain pending separate explicit install and
+  collection approvals. The existing API 24 acceptance installation/data was not touched.
+- [ ] This phase is intentionally uncommitted and unpushed for developer review.
+
+## 2026-12-21 — Listener runtime validation and fictional device harness (branch `feature/real-world-transaction-validation`, uncommitted)
+- [x] Preserved the closed production boundary: every real payment profile is still
+  `SYNTHETIC_FIXTURES_ONLY`; verified fixtures remain empty; the listener creates no candidate,
+  expense or Room row.
+- [x] Added a payload-free process-local listener connection monitor and displayed it separately from
+  Android's notification-access grant. This accurately exposes **Enabled + Disconnected**, observed
+  after force-stop/reopen on API 24, instead of claiming the retained grant is a live binding.
+- [x] Added the separate `synthetic-notification-publisher` Android module. It is visibly
+  synthetic/fictional, dependency-free, declares no `INTERNET`, excludes all data from backup/device
+  transfer, and posts controlled payment, identifier, OTP, capacity, pending and success scenarios.
+  Its package is accepted only by an explicitly active debug/isolated lab session; it is not a
+  production payment source and is not bundled into Money Tracker.
+- [x] Fixed API-sensitive instrumentation assumptions without weakening coverage: API 24 disclosure
+  cancellation uses the platform Back path when dialog child semantics are unavailable; off-screen
+  navigation uses actual button semantics; async dashboard/edit checks wait for the intended state.
+- [x] Clean API 24 validation AVD (`Money_Tracker_Validation_API_24_Stable`, Android 7.0, Pixel
+  profile): **80/80 isolated instrumented tests passed**. Disclosure cancel/affirm, grant/connect,
+  background/resume, revoke/regrant/reconnect and force-stop/reopen were exercised. An earlier clean
+  `medium_phone` API 24 AVD suffered an Android `system_server` crash and is not counted as an app
+  result; the stable clean AVD rerun passed.
+- [x] Clean API 37 validation AVD (`Money_Tracker_Validation_API_37`, Android 17): **80/80 isolated
+  instrumented tests passed**. Component-detail grant, Android 13+ publisher notification permission,
+  listener revoke/clear, regrant/reconnect and process restoration passed. No restricted-settings
+  block appeared and no safeguard was bypassed.
+- [x] Synthetic runtime privacy checks: payment/identifier examples retained only in the selected
+  session; OTP rejected before retention; UPI/e-mail, phone and reference values redacted; raw test
+  identifiers/OTP absent from logcat; five-minute expiration and 20-sample capacity enforced; manual
+  review required; editing invalidated review; cancelled/expired picker wrote nothing; fresh explicit
+  export produced only the documented redacted JSON and cleared the session. Home stayed at ₹0.
+- [x] API 37 presentation/accessibility: light portrait and dark landscape at 200% system text were
+  readable and scrollable; TalkBack focus/labels were inspected through Android's normal
+  Accessibility UI and TalkBack was disabled normally afterward. Fictional-only captures are under
+  `artifacts/screenshots/notification-runtime/` and are not notification-format evidence.
+- [x] Final debug verification:
+  - `assembleDebug testDebugUnitTest lintDebug --rerun-tasks`: **BUILD SUCCESSFUL in 2m 17s**;
+    app JVM **279/279 passed** across 30 result files; app lint **0 errors, 10 existing
+    dependency/tooling warnings**.
+  - `:synthetic-notification-publisher:assembleDebug :synthetic-notification-publisher:lintDebug
+    --rerun-tasks`: **BUILD SUCCESSFUL in 25s**; publisher lint **0 issues** after explicit
+    backup/transfer exclusions.
+- [x] Final release verification: `:app:assembleRelease :app:testReleaseUnitTest --rerun-tasks` —
+  **BUILD SUCCESSFUL in 2m 5s**; release JVM **271/271 passed**. APK Analyzer with R8 mappings found
+  zero release manifest/DEX occurrences of the lab activity, controller/session/redactor, publisher
+  package/constant or lab label. The expected inert `ReleaseNoOpNotificationSampleCapture` remains;
+  the release APK declares no `INTERNET` permission.
+- [x] Updated architecture, decision D-028, listener, detection, privacy, roadmap, stack, validation
+  record and row-level checklist. `NOTIFICATION_VALIDATION.md` contains the exact future physical
+  Google Pay-only procedure: approved exact serial, isolated package only, normal Settings flow,
+  no safeguard bypass, no test purchase/credentials, new notification only, two manual redaction
+  reviews, explicit export, revoke and isolated-only cleanup.
+- [x] The existing `Money_Tracker_API_24` acceptance installation/data was never launched, installed
+  over, migrated, cleared or uninstalled. No physical phone, Google Pay account, real payment or real
+  notification was used.
+- [ ] Physical/OEM restricted-settings behavior, physical TalkBack speech/focus quality and genuine
+  consented Google Pay format evidence for one version/locale remain explicitly pending.
+- [ ] No commit or push was performed, as requested.

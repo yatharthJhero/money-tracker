@@ -14,14 +14,17 @@ class MoneyTrackerNotificationListenerService : NotificationListenerService() {
     private val connectionController = ListenerConnectionController()
     private val workProcessor = NotificationWorkProcessor()
     private val accessStatusReader by lazy { AndroidNotificationAccessStatusReader(this) }
+    private val sampleCapture by lazy { buildVariantNotificationSampleCapture(this) }
 
     override fun onListenerConnected() {
         super.onListenerConnected()
         connectionController.onConnected()
+        NotificationListenerConnectionMonitor.onConnected()
     }
 
     override fun onListenerDisconnected() {
         super.onListenerDisconnected()
+        NotificationListenerConnectionMonitor.onDisconnected()
         val accessGranted = accessStatusReader.readStatus() == NotificationAccessStatus.GRANTED
         val action = connectionController.onDisconnected(accessGranted)
         if (action == ListenerRebindAction.REQUEST_REBIND) {
@@ -36,8 +39,16 @@ class MoneyTrackerNotificationListenerService : NotificationListenerService() {
         val posted = sbn ?: return
         val packageName = runCatching { posted.packageName }.getOrNull() ?: return
 
-        // Reject before touching title/text. Current profiles are synthetic-only, so production
-        // builds intentionally extract no payment notification content yet.
+        // The release bridge always returns false. A debug-derived build can additionally admit the
+        // clearly labelled synthetic test publisher, but only during an explicit one-source session.
+        if (sampleCapture.accepts(packageName)) {
+            val snapshot = AndroidNotificationSnapshotMapper.from(posted) ?: return
+            sampleCapture.capture(snapshot)
+            return
+        }
+
+        // Reject unsupported packages before touching title/text. Release uses an inert capture
+        // bridge, and current payment profiles are synthetic-only, so production extracts nothing.
         val profile = PaymentSourceRegistry.find(packageName) ?: return
         if (!profile.isProductionReady) return
 
@@ -47,6 +58,8 @@ class MoneyTrackerNotificationListenerService : NotificationListenerService() {
 
     override fun onDestroy() {
         connectionController.onDestroyed()
+        NotificationListenerConnectionMonitor.onDisconnected()
+        sampleCapture.close()
         workProcessor.close()
         super.onDestroy()
     }

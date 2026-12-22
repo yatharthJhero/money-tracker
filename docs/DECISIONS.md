@@ -446,3 +446,68 @@ The dependency was therefore removed again. Instead, `MigrationTest` builds a ve
 **Why:** notification access is substantially broader than Money Tracker's local source filter and can expose personal/financial information in the background. Clear scope, affirmative action, a denial path and visible revocation are required for informed consent and graceful degradation.
 
 **Release condition:** engineering wording is not final policy approval. Privacy policy, Play listing, Data Safety answers and disclosure must be reviewed together before distribution, and the promoted feature must accurately match the still-limited implementation.
+
+## D-027 — Isolate notification evidence collection in expiring debug-only memory
+**Status:** Implemented on `feature/real-world-transaction-validation` (2026-12-19); fictional
+emulator controls validated under D-028 on 2026-12-21, with no real-source collection performed.
+
+**Decision:**
+- Put the functional sample lab in a shared non-production source directory compiled only into
+  `debug` and the debug-derived `isolated` build. Release compiles an inert bridge and no lab
+  activity, session/redaction controller or export UI.
+- Keep capture disabled on launch. A session requires an explicit start, exactly one allowlisted
+  source, a fixed five-minute monotonic deadline and a 20-sample memory bound.
+- Reject OTP/PIN/password/CVV/authentication content before state mutation. Automatically redact
+  common account/card, phone, UPI/e-mail, reference, long-number and URL identifiers; keep every
+  sample unreviewed until a person inspects it.
+- Keep only redacted title/body and minimum evidence metadata. Do not retain raw content,
+  notification identity, capture time or a hidden recovery copy; do not log or persist session state.
+- Export only after all samples are reviewed and the user explicitly chooses a destination through
+  Android's document picker. Recheck the session on picker return and clear on expiration, manual
+  end, successful export or listener stop.
+- Keep synthetic and verified contract fixtures physically separate. Public receipts, SMS, in-app
+  history and screenshots do not qualify as Android notification evidence.
+
+**Why:** the production evidence gate cannot be responsibly opened from guessed wording. A narrowly
+scoped lab can gather genuine evidence while minimizing the time, sources and identifiers exposed.
+Build-source isolation makes the non-production exception independently inspectable.
+
+**Trade-offs:** automatic redaction cannot recognize every person's name or novel identifier, so
+manual review remains mandatory. Process death deliberately loses all samples. A five-minute cap may
+miss a notification. These false negatives are preferred to persistent or broad collection.
+
+**Release condition:** no source becomes `VERIFIED_REAL_WORLD` without genuine reviewed evidence,
+version/locale documentation, positive/negative/update/duplicate contracts and a separate explicit
+owner approval. The engineering privacy-policy draft is not legal or Play certification.
+
+## D-028 — Separate Android's grant from the live listener and use a fictional device harness
+**Status:** Implemented and emulator-validated on `feature/real-world-transaction-validation`
+(2026-12-21), pending developer review.
+
+**Decision:**
+- Treat Android notification-access grant state and the current service binding as separate facts.
+  A process-local, payload-free monitor starts disconnected, changes only from listener lifecycle
+  callbacks and resets on process death. Settings displays both facts rather than implying that an
+  enabled grant guarantees live delivery.
+- Use a separate Android app, `com.yatha.moneytracker.syntheticpublisher`, for runtime validation.
+  Its UI and notifications say synthetic/fictional, it requests only posting permission where the
+  platform requires it, and it has no dependency or network permission.
+- Permit this publisher only through the already bounded debug/isolated sample-session seam. It is
+  never a `PaymentSourceRegistry` production source, never invokes parsing/persistence/expense writes,
+  and is absent from the release listener path.
+- Preserve the existing API 24 acceptance AVD and validate on new clean AVDs. Use only normal Android
+  Settings grant/revoke and Accessibility flows; never script around restricted-settings safeguards.
+
+**Why:** an Android grant can outlive the service process, so one “Enabled” label overstates runtime
+readiness. A visibly fictional publisher lets the real platform callback, permission and lifecycle
+boundaries be exercised without impersonating Google Pay, making a purchase or exposing personal
+notifications.
+
+**Verified:** the complete isolated instrumented suite passed **80/80** on clean API 24 and API 37
+AVDs. Both lifecycle paths, revocation clearing/regrant, bounded synthetic capture, secret rejection,
+redaction, review/export controls, large text/dark landscape and TalkBack focus/labels were exercised.
+The regular acceptance installation was untouched, no expense was created and no source was promoted.
+
+**Still pending:** restricted-settings behavior on an affected OEM build, physical-device speech/focus
+quality, and genuine user-consented Google Pay evidence for one known version/locale. These require
+separate approval and follow `NOTIFICATION_VALIDATION.md`; they cannot be inferred from the harness.

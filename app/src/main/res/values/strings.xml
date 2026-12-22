@@ -128,6 +128,8 @@
     <string name="notification_access_enabled">Status: Enabled in Android</string>
     <string name="notification_access_not_enabled">Status: Not enabled</string>
     <string name="notification_access_status_unavailable">Status: Couldn’t check</string>
+    <string name="notification_listener_connected">Listener: Connected to Android</string>
+    <string name="notification_listener_disconnected">Listener: Disconnected</string>
     <string name="notification_access_explanation">Android notification access can expose notification titles and text from every app—not only payment apps—even while Money Tracker is not open. Money Tracker first checks the source package locally, processes eligible fields on this device and sends nothing to a server.</string>
     <string name="notification_access_synthetic_boundary">Current payment formats are synthetic test profiles only, so the production listener ignores their notification content. Enabling access does not detect payments or create expenses yet.</string>
     <string name="notification_access_instructions">To enable or disable access, open Android settings, find Money Tracker and change Notification access. Return here and the status will refresh automatically. On some Android 13+ sideloaded installs, Android may restrict this setting; do not allow restricted settings unless you trust this app build.</string>

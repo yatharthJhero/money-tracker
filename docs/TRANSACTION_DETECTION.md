@@ -16,6 +16,8 @@ Implemented:
 - pairwise definite/possible duplicate assessment;
 - fictional fixtures covering success, failure, pending, credit, refund, reversal and rejection;
 - a system-bound Android adapter, lifecycle/rebind state, bounded asynchronous intake and access UI;
+- separate display of the Android grant and current listener binding, plus a clearly fictional
+  debug-only device publisher/lab path for privacy-control validation;
 - no new dependency, network permission, Room entity or schema change.
 
 Not implemented:
@@ -251,6 +253,22 @@ must never enter the database.
 
 ## Real-world limitations and next verification
 
+Public-source verification on 2026-12-19 found official descriptions of Google Pay/Paytm app
+notifications, CRED push-communication channels, PhonePe/Paytm in-app history and Indian bank
+SMS/e-mail alerts, but no stable Android title/body contract. Receipts, SMS, in-app history and
+unattributed screenshots remain explicitly excluded. See `NOTIFICATION_VALIDATION.md` for sources
+and classification. Consequently every profile remains `SYNTHETIC_FIXTURES_ONLY`.
+
+The test-only contract envelope now records package, optional known versions, locale, evidence
+source, redacted title/body, exact expected classification and known limitations. Fictional Google
+Pay positive/negative/ambiguous cases live separately from an empty verified-fixture collection.
+The debug-only lab can gather future evidence after approval, but an export is not verification by
+itself and cannot change a production profile. Its lifecycle/privacy controls were exercised on
+clean API 24 and API 37 emulators with a separate fictional publisher: 80/80 isolated instrumented
+tests passed on each, grant/connect state stayed distinct, revocation cleared active data, secrets
+were rejected, identifiers were redacted and no expense was created. No physical device or real
+payment notification was used, so this adds no real-source compatibility claim.
+
 - Users can disable notification access, app notifications or individual payment channels.
 - Sources can omit, localize, group, truncate, redact, update or completely change notifications.
 - A notification confirms what the source chose to present, not bank settlement finality.
@@ -265,8 +283,10 @@ must never enter the database.
 Recommended next phase, only after separate approval:
 
 1. review the implemented disclosure together with the privacy policy, Play listing and Data Safety plan;
-2. gather opt-in, manually redacted samples per source/version/locale and record evidence provenance;
+2. after explicit install/collection approval, gather opt-in, manually redacted Google Pay samples
+   for one source/version/locale and record evidence provenance;
 3. add source-specific contract tests and activate a profile only after evidence review;
 4. separately approve and test a non-destructive Room migration for the review queue;
 5. build review UI; keep confirmation mandatory before creating an expense;
-6. run API 24 and current-API lifecycle/revoke/reconnect tests on the isolated app only.
+6. repeat lifecycle/revoke/reconnect on the separately approved physical/OEM environment; the clean
+   API 24 and API 37 emulator matrix is complete.

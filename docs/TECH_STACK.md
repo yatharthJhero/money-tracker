@@ -51,6 +51,24 @@ Notification-listener integration adds **no dependency** (D-025, D-026):
 - Compose Material 3 already provides the disclosure dialog, status card and buttons.
 - There is no Room, SMS, Accessibility, external SDK, backend, network classifier or paid API change.
 
+Real-world validation scaffolding also adds **no dependency** (D-027):
+- Gradle source-set composition includes `app/src/sampleCollection` only in `debug` and `isolated`;
+  `release` supplies an inert compile-time bridge.
+- The five-minute timer uses Android `SystemClock`/`Handler`; state uses the existing `StateFlow` and
+  the review screen uses existing Compose/Activity result APIs.
+- Redaction and JSON generation are project-owned Kotlin. Export uses the system document picker;
+  there is no automatic file path, serialization SDK, network, cloud or paid service.
+- Synthetic/verified contract metadata and parser contracts use the existing JUnit 4 dependency.
+
+Runtime validation also adds **no library to Money Tracker** (D-028):
+- The listener's process-local connection monitor is a two-value `StateFlow` using the already
+  resolved coroutines dependency; it stores no payload.
+- `synthetic-notification-publisher` is a separate Android application module implemented only with
+  platform Java/UI/notification APIs. It labels all content synthetic, requests `POST_NOTIFICATIONS`
+  on Android 13+ and declares no `INTERNET` permission or external dependency.
+- It is an emulator/engineering harness, not bundled into any Money Tracker variant and not a
+  production payment source.
+
 Notes:
 - `lifecycle-viewmodel-ktx` and `lifecycle-runtime-compose` were added explicitly on 2026-11-28, because the app now imports them directly. They were already on the runtime classpath at 2.9.4 through Compose, so no shipped version changed (D-010). *Correction (2026-11-28 review):* the compile classpath had resolved them to 2.8.7 while the catalog said 2.6.1. **Aligned on 2026-11-28 (D-017):** Core KTX, Activity Compose and Lifecycle are now declared at the versions already shipped, and `lifecycle-viewmodel-savedstate` is declared explicitly. A before/after resolution of all 174 configurations showed no runtime classpath change.
 - Why Room 2.8.5 and KSP 2.3.6, and when to change them, is in D-006. In short, KSP must be 2.3.1+ for AGP 9 built-in Kotlin, and KSP 2.3.7+ targets Kotlin 2.3.20+, which this project does not use yet.
@@ -75,6 +93,11 @@ One Android system-bound service is declared: `MoneyTrackerNotificationListenerS
 
 There is still no backend, cloud database, telemetry/product-analytics service, crash reporting or paid API. Financial data does not leave the device by default; the expense database is excluded from cloud backup (D-007).
 
+The isolated instrumentation suite passed **80/80** on a clean Android 7.0/API 24 Pixel-profile AVD
+and **80/80** on a clean Android 17/API 37 AVD on 2026-12-21. The regular API 24 acceptance
+installation/data was not targeted. Device-lifecycle and fictional-harness details are in
+`NOTIFICATION_VALIDATION.md`.
+
 ## Useful commands (Windows, project root)
 
 ```powershell
@@ -83,7 +106,10 @@ There is still no backend, cloud database, telemetry/product-analytics service, 
                                                 # Installs/uninstalls ONLY com.yatha.moneytracker.isolated (D-014);
                                                 # the real app and its expenses are never touched.
 .\gradlew.bat lintDebug                         # Android Lint
+.\gradlew.bat testReleaseUnitTest assembleRelease # release no-op bridge + release artifact
 .\gradlew.bat installIsolated                   # install/update ONLY com.yatha.moneytracker.isolated
+.\gradlew.bat :synthetic-notification-publisher:installDebug
+                                                # install the separate, clearly fictional publisher harness
 .\gradlew.bat installDebug                      # install the debug app on the running emulator/device.
                                                 # WARNING: this replaces the REGULAR app's code and migrates its
                                                 # database to version 2 on first launch (D-015). For testing use
